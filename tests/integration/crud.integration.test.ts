@@ -80,7 +80,7 @@ describe.skipIf(shouldSkipIntegrationTests())(
         const data = SampleData.users.map((u) => [u.id, u.name, u.age, u.city]);
         await table.insertMulti(data);
 
-        const results = await table.select('*').orderBy('id').fetchall() as Record<string, unknown>[];
+        const results = await table.select('*').orderBy('id', 'asc').fetchall() as Record<string, unknown>[];
 
         expect(results).toHaveLength(5);
         expect(results[0].name).toBe('Alice');
@@ -351,7 +351,7 @@ describe.skipIf(shouldSkipIntegrationTests())(
       it('should replace all data with new values', async () => {
         await table.overwrite([[10, 'New1', 20, 'City1'], [11, 'New2', 21, 'City2']]);
 
-        const results = await table.select('*').orderBy('id').fetchall() as Record<string, unknown>[];
+        const results = await table.select('*').orderBy('id', 'asc').fetchall() as Record<string, unknown>[];
 
         expect(results).toHaveLength(2);
         expect(results[0].id).toBe(10);
@@ -366,7 +366,7 @@ describe.skipIf(shouldSkipIntegrationTests())(
       });
 
       it('should fetchone return single record', async () => {
-        const result = await table.select('*').orderBy('id').limit(1).fetchone() as Record<string, unknown>;
+        const result = await table.select('*').orderBy('id', 'asc').limit(1).fetchone() as Record<string, unknown>;
 
         expect(result).toBeDefined();
         expect(result.id).toBe(1);
