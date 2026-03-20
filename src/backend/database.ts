@@ -100,7 +100,7 @@ export class HoloDB {
   async execute(
     sql: string,
     fetchResult: boolean = false,
-    useTransaction?: boolean
+    useTransaction?: boolean,
   ): Promise<Record<string, unknown>[] | void> {
     if (!this._connected || !this._connection) {
       throw new ConnectionError('Database is not connected. Call connect() first.');

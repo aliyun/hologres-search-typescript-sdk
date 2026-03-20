@@ -183,7 +183,7 @@ describe('buildAnalyzerParamsSql', () => {
 
   it('should throw SqlError for invalid lowercase type', () => {
     const filterParams: FilterParams = new Map([['lowercase', 'invalid' as unknown as boolean]]);
-    
+
     expect(() => {
       buildAnalyzerParamsSql('standard', {}, filterParams);
     }).toThrow(SqlError);
@@ -191,7 +191,7 @@ describe('buildAnalyzerParamsSql', () => {
 
   it('should throw SqlError for invalid stop type', () => {
     const filterParams: FilterParams = new Map([['stop', 123 as unknown as string[]]]);
-    
+
     expect(() => {
       buildAnalyzerParamsSql('standard', {}, filterParams);
     }).toThrow(SqlError);
@@ -199,7 +199,7 @@ describe('buildAnalyzerParamsSql', () => {
 
   it('should throw SqlError for invalid stemmer type', () => {
     const filterParams: FilterParams = new Map([['stemmer', 123 as unknown as string]]);
-    
+
     expect(() => {
       buildAnalyzerParamsSql('standard', {}, filterParams);
     }).toThrow(SqlError);
@@ -207,7 +207,7 @@ describe('buildAnalyzerParamsSql', () => {
 
   it('should throw SqlError for invalid length type', () => {
     const filterParams: FilterParams = new Map([['length', 'invalid' as unknown as number]]);
-    
+
     expect(() => {
       buildAnalyzerParamsSql('standard', {}, filterParams);
     }).toThrow(SqlError);
@@ -215,15 +215,17 @@ describe('buildAnalyzerParamsSql', () => {
 
   it('should throw SqlError for invalid removepunct type', () => {
     const filterParams: FilterParams = new Map([['removepunct', 123 as unknown as boolean]]);
-    
+
     expect(() => {
       buildAnalyzerParamsSql('standard', {}, filterParams);
     }).toThrow(SqlError);
   });
 
   it('should throw SqlError for invalid pinyin type', () => {
-    const filterParams: FilterParams = new Map([['pinyin', 'invalid' as unknown as Record<string, boolean>]]);
-    
+    const filterParams: FilterParams = new Map([
+      ['pinyin', 'invalid' as unknown as Record<string, boolean>],
+    ]);
+
     expect(() => {
       buildAnalyzerParamsSql('pinyin', {}, filterParams);
     }).toThrow(SqlError);

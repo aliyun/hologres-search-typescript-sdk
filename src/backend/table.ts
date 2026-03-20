@@ -297,7 +297,7 @@ export class HoloTable {
     update: boolean = false,
     updateColumns?: string[],
     updateAction?: string,
-    updateCondition?: string
+    updateCondition?: string,
   ): Promise<HoloTable> {
     let sql = `INSERT INTO ${quoteIdentifier(this._tableName)} `;
     if (columnNames && columnNames.length > 0) {
@@ -312,12 +312,12 @@ export class HoloTable {
         sql += ` ${updateAction}`;
       } else if (updateColumns && updateColumns.length > 0) {
         const updateParts = updateColumns.map(
-          (col) => `${quoteIdentifier(col)} = EXCLUDED.${quoteIdentifier(col)}`
+          (col) => `${quoteIdentifier(col)} = EXCLUDED.${quoteIdentifier(col)}`,
         );
         sql += ` ${updateParts.join(', ')}`;
       } else if (columnNames && columnNames.length > 0) {
         const updateParts = columnNames.map(
-          (col) => `${quoteIdentifier(col)} = EXCLUDED.${quoteIdentifier(col)}`
+          (col) => `${quoteIdentifier(col)} = EXCLUDED.${quoteIdentifier(col)}`,
         );
         sql += ` ${updateParts.join(', ')}`;
       } else {
@@ -326,7 +326,7 @@ export class HoloTable {
           await this.getColumnNames();
         }
         const updateParts = this._columns.map(
-          (col) => `${quoteIdentifier(col)} = EXCLUDED.${quoteIdentifier(col)}`
+          (col) => `${quoteIdentifier(col)} = EXCLUDED.${quoteIdentifier(col)}`,
         );
         sql += ` ${updateParts.join(', ')}`;
       }
@@ -361,7 +361,7 @@ export class HoloTable {
     update: boolean = false,
     updateColumns?: string[],
     updateAction?: string,
-    updateCondition?: string
+    updateCondition?: string,
   ): Promise<HoloTable> {
     if (values.length === 0) {
       return this;
@@ -393,12 +393,12 @@ export class HoloTable {
         sql += ` ${updateAction}`;
       } else if (updateColumns && updateColumns.length > 0) {
         const updateParts = updateColumns.map(
-          (col) => `${quoteIdentifier(col)} = EXCLUDED.${quoteIdentifier(col)}`
+          (col) => `${quoteIdentifier(col)} = EXCLUDED.${quoteIdentifier(col)}`,
         );
         sql += ` ${updateParts.join(', ')}`;
       } else if (columnNames && columnNames.length > 0) {
         const updateParts = columnNames.map(
-          (col) => `${quoteIdentifier(col)} = EXCLUDED.${quoteIdentifier(col)}`
+          (col) => `${quoteIdentifier(col)} = EXCLUDED.${quoteIdentifier(col)}`,
         );
         sql += ` ${updateParts.join(', ')}`;
       } else {
@@ -407,7 +407,7 @@ export class HoloTable {
           await this.getColumnNames();
         }
         const updateParts = this._columns.map(
-          (col) => `${quoteIdentifier(col)} = EXCLUDED.${quoteIdentifier(col)}`
+          (col) => `${quoteIdentifier(col)} = EXCLUDED.${quoteIdentifier(col)}`,
         );
         sql += ` ${updateParts.join(', ')}`;
       }
@@ -438,7 +438,7 @@ export class HoloTable {
    */
   async overwrite(
     values?: unknown[][],
-    valuesExpression?: string | QueryBuilder
+    valuesExpression?: string | QueryBuilder,
   ): Promise<HoloTable> {
     if (values === undefined && valuesExpression === undefined) {
       throw new SqlError('Either values or valuesExpression must be provided.');
@@ -498,7 +498,7 @@ export class HoloTable {
     tableAlias?: string,
     fromTable?: string,
     fromAlias?: string,
-    condition?: string | FilterExpression
+    condition?: string | FilterExpression,
   ): Promise<HoloTable> {
     let sql = `UPDATE ${quoteIdentifier(this._tableName)}`;
 
@@ -600,7 +600,7 @@ export class HoloTable {
     preciseQuantizationType: PreciseQuantizationType = 'fp32',
     preciseIoType: PreciseIOType = 'block_memory_io',
     maxTotalSizeToMergeMb: number = 4096,
-    buildThreadCount: number = 16
+    buildThreadCount: number = 16,
   ): Promise<HoloTable> {
     const builderParams = `{"max_degree": ${maxDegree}, "ef_construction": ${efConstruction}, "base_quantization_type": "${baseQuantizationType}", "use_reorder": ${useReorder}, "precise_quantization_type": "${preciseQuantizationType}", "precise_io_type": "${preciseIoType}", "max_total_size_to_merge_mb": ${maxTotalSizeToMergeMb}, "build_thread_count": ${buildThreadCount}}`;
 
@@ -629,9 +629,7 @@ export class HoloTable {
    *   }
    * });
    */
-  async setVectorIndexes(
-    columnConfigs: Record<string, VectorIndexConfig>
-  ): Promise<HoloTable> {
+  async setVectorIndexes(columnConfigs: Record<string, VectorIndexConfig>): Promise<HoloTable> {
     const configParts: string[] = [];
 
     for (const [column, config] of Object.entries(columnConfigs)) {
@@ -730,7 +728,7 @@ export class HoloTable {
     vector: (string | number)[],
     column: string,
     outputName?: string,
-    distanceMethod?: DistanceType
+    distanceMethod?: DistanceType,
   ): QueryBuilder {
     // Determine distance method
     let _distanceMethod: DistanceType | null = null;
@@ -746,7 +744,7 @@ export class HoloTable {
     if (_distanceMethod === null) {
       throw new SqlError(
         `Distance method must be set for column ${column}. ` +
-        `Please provide distanceMethod parameter or call setVectorIndex first.`
+          `Please provide distanceMethod parameter or call setVectorIndex first.`,
       );
     }
 
@@ -794,7 +792,7 @@ export class HoloTable {
     column: string,
     tokenizer?: TokenizerType,
     tokenizerParams?: TokenizerParams,
-    filterParams?: FilterParams
+    filterParams?: FilterParams,
   ): Promise<HoloTable> {
     let sql = `CREATE INDEX IF NOT EXISTS ${quoteIdentifier(indexName)} ON ${quoteIdentifier(this._tableName)} USING FULLTEXT (${quoteIdentifier(column)})`;
 
@@ -831,7 +829,7 @@ export class HoloTable {
     indexName: string,
     tokenizer: TokenizerType,
     tokenizerParams?: TokenizerParams,
-    filterParams?: FilterParams
+    filterParams?: FilterParams,
   ): Promise<HoloTable> {
     const storageParams: string[] = [];
     storageParams.push(`tokenizer = ${quoteLiteral(tokenizer)}`);
@@ -855,7 +853,7 @@ export class HoloTable {
    */
   async resetTextIndex(
     indexName: string,
-    onlyResetAnalyzerParams: boolean = false
+    onlyResetAnalyzerParams: boolean = false,
   ): Promise<HoloTable> {
     let sql: string;
     if (onlyResetAnalyzerParams) {
@@ -930,7 +928,7 @@ export class HoloTable {
     text?: string,
     tokenizer: TokenizerType = 'jieba',
     tokenizerParams?: TokenizerParams,
-    filterParams?: FilterParams
+    filterParams?: FilterParams,
   ): Promise<string[] | null> {
     const tokenizeClause = buildTokenizeSql({
       column,
@@ -976,7 +974,7 @@ export class HoloTable {
     tokenizer?: TokenizerType,
     tokenizerParams?: TokenizerParams,
     filterParams?: FilterParams,
-    options?: TextSearchOptions
+    options?: TextSearchOptions,
   ): QueryBuilder {
     const textSearchClause = buildTextSearchSql({
       column,
@@ -1031,7 +1029,7 @@ export class HoloTable {
   getByKey(
     keyColumn: string,
     keyValue: unknown,
-    returnColumns?: string | string[] | Record<string, string | null>
+    returnColumns?: string | string[] | Record<string, string | null>,
   ): QueryBuilder {
     const qb = new QueryBuilder(this._connection, this._tableName, this._tableAlias ?? undefined);
 
@@ -1066,7 +1064,7 @@ export class HoloTable {
   getMultiByKeys(
     keyColumn: string,
     keyValues: unknown[],
-    returnColumns?: string | string[] | Record<string, string | null>
+    returnColumns?: string | string[] | Record<string, string | null>,
   ): QueryBuilder {
     const qb = new QueryBuilder(this._connection, this._tableName, this._tableAlias ?? undefined);
 

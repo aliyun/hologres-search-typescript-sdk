@@ -16,7 +16,7 @@ const mockFetchall = vi.fn().mockResolvedValue([{ id: 1 }]);
 const mockClose = vi.fn().mockResolvedValue(undefined);
 const mockGetResultColumns = vi.fn().mockReturnValue(['id']);
 
-const mockConnect = vi.fn().mockImplementation(function(this: any) {
+const mockConnect = vi.fn().mockImplementation(function (this: any) {
   this.execute = mockExecute;
   this.fetchone = mockFetchone;
   this.fetchall = mockFetchall;
@@ -620,7 +620,7 @@ describe('HoloDB', () => {
         await db.setGuc('hg_experimental_enable_fixed_size_block_scanner', 'on');
 
         expect(mockExecute).toHaveBeenCalledWith(
-          "SET hg_experimental_enable_fixed_size_block_scanner = 'on';"
+          "SET hg_experimental_enable_fixed_size_block_scanner = 'on';",
         );
       });
 
@@ -670,9 +670,7 @@ describe('HoloDB', () => {
 
         await db.dropTable('table_with_underscore');
 
-        expect(mockExecute).toHaveBeenCalledWith(
-          'DROP TABLE IF EXISTS "table_with_underscore";'
-        );
+        expect(mockExecute).toHaveBeenCalledWith('DROP TABLE IF EXISTS "table_with_underscore";');
       });
 
       it('should clear table cache after drop', async () => {

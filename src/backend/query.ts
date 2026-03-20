@@ -5,11 +5,7 @@
  */
 
 import { SqlError } from '../exceptions';
-import type {
-  TextSearchModeType,
-  TextSearchOperatorType,
-  TokenizerType,
-} from '../types';
+import type { TextSearchModeType, TextSearchOperatorType, TokenizerType } from '../types';
 import { HoloConnect } from './connection';
 import { FilterExpression, LogicalOperator } from './filter';
 import {
@@ -108,11 +104,7 @@ export class QueryBuilder {
    * @param tableName - Name of the primary table
    * @param tableAlias - Optional alias for the primary table
    */
-  constructor(
-    connection: HoloConnect,
-    tableName?: string,
-    tableAlias?: string
-  ) {
+  constructor(connection: HoloConnect, tableName?: string, tableAlias?: string) {
     this._connection = connection;
     this._tableName = tableName ?? null;
     this._tableAlias = tableAlias ?? null;
@@ -203,9 +195,7 @@ export class QueryBuilder {
    * // Columns with aliases
    * query.select({ "id": "user_id", "name": "user_name" });
    */
-  select(
-    columns: string | string[] | Record<string, string | null>
-  ): QueryBuilder {
+  select(columns: string | string[] | Record<string, string | null>): QueryBuilder {
     if (Array.isArray(columns)) {
       for (const column of columns) {
         this._selectFields.push({ sql: column, alias: null });
@@ -296,7 +286,7 @@ export class QueryBuilder {
     outputName?: string,
     tokenizer: TokenizerType = 'jieba',
     tokenizerParams?: TokenizerParams,
-    filterParams?: FilterParams
+    filterParams?: FilterParams,
   ): QueryBuilder {
     const tokenizeClause = buildTokenizeSql({
       column,
@@ -335,7 +325,7 @@ export class QueryBuilder {
     tokenizer?: TokenizerType,
     tokenizerParams?: TokenizerParams,
     filterParams?: FilterParams,
-    options?: TextSearchOptions
+    options?: TextSearchOptions,
   ): QueryBuilder {
     const textSearchClause = buildTextSearchSql({
       column,
@@ -377,7 +367,7 @@ export class QueryBuilder {
     tokenizer?: TokenizerType,
     tokenizerParams?: TokenizerParams,
     filterParams?: FilterParams,
-    options?: TextSearchOptions
+    options?: TextSearchOptions,
   ): QueryBuilder {
     return this.andWhereTextSearch(
       column,
@@ -388,7 +378,7 @@ export class QueryBuilder {
       tokenizer,
       tokenizerParams,
       filterParams,
-      options
+      options,
     );
   }
 
@@ -415,7 +405,7 @@ export class QueryBuilder {
     tokenizer?: TokenizerType,
     tokenizerParams?: TokenizerParams,
     filterParams?: FilterParams,
-    options?: TextSearchOptions
+    options?: TextSearchOptions,
   ): QueryBuilder {
     const textSearchClause = buildTextSearchSql({
       column,
@@ -458,7 +448,7 @@ export class QueryBuilder {
     tokenizer?: TokenizerType,
     tokenizerParams?: TokenizerParams,
     filterParams?: FilterParams,
-    options?: TextSearchOptions
+    options?: TextSearchOptions,
   ): QueryBuilder {
     const textSearchClause = buildTextSearchSql({
       column,
@@ -491,11 +481,9 @@ export class QueryBuilder {
     table: string,
     condition: string | FilterExpression,
     tableAlias?: string,
-    joinType: string = 'INNER'
+    joinType: string = 'INNER',
   ): QueryBuilder {
-    const conditionSql = condition instanceof FilterExpression
-      ? condition.toSql()
-      : condition;
+    const conditionSql = condition instanceof FilterExpression ? condition.toSql() : condition;
     this._joins.push({
       joinType,
       tableName: table,
@@ -516,7 +504,7 @@ export class QueryBuilder {
   innerJoin(
     table: string,
     condition: string | FilterExpression,
-    tableAlias?: string
+    tableAlias?: string,
   ): QueryBuilder {
     return this.join(table, condition, tableAlias, 'INNER');
   }
@@ -529,11 +517,7 @@ export class QueryBuilder {
    * @param tableAlias - Optional alias for the joined table
    * @returns Self for method chaining
    */
-  leftJoin(
-    table: string,
-    condition: string | FilterExpression,
-    tableAlias?: string
-  ): QueryBuilder {
+  leftJoin(table: string, condition: string | FilterExpression, tableAlias?: string): QueryBuilder {
     return this.join(table, condition, tableAlias, 'LEFT');
   }
 
@@ -548,7 +532,7 @@ export class QueryBuilder {
   rightJoin(
     table: string,
     condition: string | FilterExpression,
-    tableAlias?: string
+    tableAlias?: string,
   ): QueryBuilder {
     return this.join(table, condition, tableAlias, 'RIGHT');
   }
@@ -561,11 +545,7 @@ export class QueryBuilder {
    * @param tableAlias - Optional alias for the joined table
    * @returns Self for method chaining
    */
-  fullJoin(
-    table: string,
-    condition: string | FilterExpression,
-    tableAlias?: string
-  ): QueryBuilder {
+  fullJoin(table: string, condition: string | FilterExpression, tableAlias?: string): QueryBuilder {
     return this.join(table, condition, tableAlias, 'FULL');
   }
 

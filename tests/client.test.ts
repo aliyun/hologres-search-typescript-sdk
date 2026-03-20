@@ -275,7 +275,7 @@ describe('Client', () => {
         'fp16',
         'ssd_io',
         8192,
-        32
+        32,
       );
 
       expect(result).toBeDefined();
@@ -479,14 +479,20 @@ describe('Client edge cases and error scenarios', () => {
       const client = new Client(sampleConnectionConfig);
 
       await expect(client.insertOne('test_table', [1, 'test'])).rejects.toThrow(ConnectionError);
-      await expect(client.insertOne('test_table', [1, 'test'])).rejects.toThrow('Client not connected');
+      await expect(client.insertOne('test_table', [1, 'test'])).rejects.toThrow(
+        'Client not connected',
+      );
     });
 
     it('should throw ConnectionError when insertMulti without connection', async () => {
       const client = new Client(sampleConnectionConfig);
 
-      await expect(client.insertMulti('test_table', [[1, 'test']])).rejects.toThrow(ConnectionError);
-      await expect(client.insertMulti('test_table', [[1, 'test']])).rejects.toThrow('Client not connected');
+      await expect(client.insertMulti('test_table', [[1, 'test']])).rejects.toThrow(
+        ConnectionError,
+      );
+      await expect(client.insertMulti('test_table', [[1, 'test']])).rejects.toThrow(
+        'Client not connected',
+      );
     });
   });
 
@@ -495,7 +501,7 @@ describe('Client edge cases and error scenarios', () => {
       const client = new Client(sampleConnectionConfig);
 
       await expect(
-        client.setVectorIndex('test_table', 'embedding', 'Cosine', 'rabitq')
+        client.setVectorIndex('test_table', 'embedding', 'Cosine', 'rabitq'),
       ).rejects.toThrow(ConnectionError);
     });
 
@@ -505,7 +511,7 @@ describe('Client edge cases and error scenarios', () => {
       await expect(
         client.setVectorIndexes('test_table', {
           embedding: { distanceMethod: 'Cosine', baseQuantizationType: 'rabitq' },
-        })
+        }),
       ).rejects.toThrow(ConnectionError);
     });
 

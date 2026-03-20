@@ -12,16 +12,17 @@ import { QueryBuilder } from '../src/backend/query';
 import type { HoloConnect } from '../src/backend/connection';
 
 // Create mock connection
-const createMockConnection = () => ({
-  execute: vi.fn().mockResolvedValue(undefined),
-  fetchone: vi.fn().mockResolvedValue({ exists: true }),
-  fetchall: vi.fn().mockResolvedValue([{ column_name: 'id' }]),
-  getConfig: vi.fn().mockReturnValue({
-    database: 'test_db',
-    schema: 'public',
-  }),
-  getResultColumns: vi.fn().mockReturnValue(['id']),
-} as unknown as HoloConnect);
+const createMockConnection = () =>
+  ({
+    execute: vi.fn().mockResolvedValue(undefined),
+    fetchone: vi.fn().mockResolvedValue({ exists: true }),
+    fetchall: vi.fn().mockResolvedValue([{ column_name: 'id' }]),
+    getConfig: vi.fn().mockReturnValue({
+      database: 'test_db',
+      schema: 'public',
+    }),
+    getResultColumns: vi.fn().mockReturnValue(['id']),
+  }) as unknown as HoloConnect;
 
 describe('HoloTable', () => {
   let mockConnection: HoloConnect;
@@ -99,11 +100,7 @@ describe('HoloTable', () => {
 
       const result = await table.vacuum();
 
-      expect(mockConnection.execute).toHaveBeenCalledWith(
-        'VACUUM "test_table";',
-        undefined,
-        false
-      );
+      expect(mockConnection.execute).toHaveBeenCalledWith('VACUUM "test_table";', undefined, false);
       expect(result).toBe(table);
     });
   });
@@ -126,9 +123,7 @@ describe('HoloTable', () => {
 
   describe('getPrimaryKeys()', () => {
     it('should return primary key columns', async () => {
-      vi.mocked(mockConnection.fetchall).mockResolvedValue([
-        { column_name: 'id' },
-      ]);
+      vi.mocked(mockConnection.fetchall).mockResolvedValue([{ column_name: 'id' }]);
 
       const table = new HoloTable(mockConnection, 'test_table');
       const primaryKeys = await table.getPrimaryKeys();
@@ -159,7 +154,7 @@ describe('HoloTable', () => {
 
       expect(mockConnection.execute).toHaveBeenCalledWith(
         'INSERT INTO "test_table" VALUES ($1, $2);',
-        [1, 'test']
+        [1, 'test'],
       );
       expect(result).toBe(table);
     });
@@ -171,7 +166,7 @@ describe('HoloTable', () => {
 
       expect(mockConnection.execute).toHaveBeenCalledWith(
         'INSERT INTO "test_table" ("id", "name") VALUES ($1, $2);',
-        [1, 'test']
+        [1, 'test'],
       );
     });
   });
@@ -187,7 +182,7 @@ describe('HoloTable', () => {
 
       expect(mockConnection.execute).toHaveBeenCalledWith(
         'INSERT INTO "test_table" VALUES ($1, $2), ($3, $4);',
-        [1, 'test1', 2, 'test2']
+        [1, 'test1', 2, 'test2'],
       );
       expect(result).toBe(table);
     });
@@ -208,7 +203,7 @@ describe('HoloTable', () => {
 
       expect(mockConnection.execute).toHaveBeenCalledWith(
         'INSERT INTO "test_table" ("id", "name") VALUES ($1, $2);',
-        [1, 'test']
+        [1, 'test'],
       );
     });
   });
@@ -221,7 +216,7 @@ describe('HoloTable', () => {
 
       expect(mockConnection.execute).toHaveBeenCalledWith(
         expect.stringContaining('ON CONFLICT ("id") DO NOTHING'),
-        [1, 'test']
+        [1, 'test'],
       );
     });
 
@@ -232,7 +227,7 @@ describe('HoloTable', () => {
 
       expect(mockConnection.execute).toHaveBeenCalledWith(
         expect.stringContaining('ON CONFLICT ("id") DO UPDATE SET'),
-        [1, 'test']
+        [1, 'test'],
       );
     });
 
@@ -243,35 +238,50 @@ describe('HoloTable', () => {
 
       expect(mockConnection.execute).toHaveBeenCalledWith(
         expect.stringContaining('"name" = EXCLUDED."name"'),
-        [1, 'test']
+        [1, 'test'],
       );
     });
 
     it('should upsert with update condition', async () => {
       const table = new HoloTable(mockConnection, 'test_table');
 
-      await table.upsertOne('id', [1, 'test'], ['id', 'name'], true, ['name'], undefined, 'updated_at < NOW()');
+      await table.upsertOne(
+        'id',
+        [1, 'test'],
+        ['id', 'name'],
+        true,
+        ['name'],
+        undefined,
+        'updated_at < NOW()',
+      );
 
       expect(mockConnection.execute).toHaveBeenCalledWith(
         expect.stringContaining('WHERE updated_at < NOW()'),
-        [1, 'test']
+        [1, 'test'],
       );
     });
 
     it('should upsert with custom updateAction without quoteIdentifier', async () => {
       const table = new HoloTable(mockConnection, 'test_table');
 
-      await table.upsertOne('id', [1, 'test'], ['id', 'name'], true, undefined, 'name = EXCLUDED.name, updated_at = NOW()');
+      await table.upsertOne(
+        'id',
+        [1, 'test'],
+        ['id', 'name'],
+        true,
+        undefined,
+        'name = EXCLUDED.name, updated_at = NOW()',
+      );
 
       // Verify the updateAction is used as-is without quoteIdentifier wrapping
       expect(mockConnection.execute).toHaveBeenCalledWith(
         expect.stringContaining('DO UPDATE SET name = EXCLUDED.name, updated_at = NOW()'),
-        [1, 'test']
+        [1, 'test'],
       );
       // Ensure it's NOT wrapped in quotes
       expect(mockConnection.execute).not.toHaveBeenCalledWith(
         expect.stringContaining('"name = EXCLUDED.name'),
-        expect.anything()
+        expect.anything(),
       );
     });
   });
@@ -280,11 +290,18 @@ describe('HoloTable', () => {
     it('should upsert multiple records with DO NOTHING', async () => {
       const table = new HoloTable(mockConnection, 'test_table');
 
-      await table.upsertMulti('id', [[1, 'test1'], [2, 'test2']], ['id', 'name']);
+      await table.upsertMulti(
+        'id',
+        [
+          [1, 'test1'],
+          [2, 'test2'],
+        ],
+        ['id', 'name'],
+      );
 
       expect(mockConnection.execute).toHaveBeenCalledWith(
         expect.stringContaining('ON CONFLICT ("id") DO NOTHING'),
-        [1, 'test1', 2, 'test2']
+        [1, 'test1', 2, 'test2'],
       );
     });
 
@@ -300,17 +317,27 @@ describe('HoloTable', () => {
     it('should upsert with custom updateAction without quoteIdentifier', async () => {
       const table = new HoloTable(mockConnection, 'test_table');
 
-      await table.upsertMulti('id', [[1, 'test1'], [2, 'test2']], ['id', 'name'], true, undefined, 'name = EXCLUDED.name, updated_at = NOW()');
+      await table.upsertMulti(
+        'id',
+        [
+          [1, 'test1'],
+          [2, 'test2'],
+        ],
+        ['id', 'name'],
+        true,
+        undefined,
+        'name = EXCLUDED.name, updated_at = NOW()',
+      );
 
       // Verify the updateAction is used as-is without quoteIdentifier wrapping
       expect(mockConnection.execute).toHaveBeenCalledWith(
         expect.stringContaining('DO UPDATE SET name = EXCLUDED.name, updated_at = NOW()'),
-        [1, 'test1', 2, 'test2']
+        [1, 'test1', 2, 'test2'],
       );
       // Ensure it's NOT wrapped in quotes
       expect(mockConnection.execute).not.toHaveBeenCalledWith(
         expect.stringContaining('"name = EXCLUDED.name'),
-        expect.anything()
+        expect.anything(),
       );
     });
   });
@@ -323,7 +350,7 @@ describe('HoloTable', () => {
 
       expect(mockConnection.execute).toHaveBeenCalledWith(
         'INSERT OVERWRITE "test_table" VALUES ($1, $2);',
-        [1, 'test']
+        [1, 'test'],
       );
     });
 
@@ -333,7 +360,7 @@ describe('HoloTable', () => {
       await table.overwrite(undefined, 'SELECT * FROM source_table');
 
       expect(mockConnection.execute).toHaveBeenCalledWith(
-        'INSERT OVERWRITE "test_table" SELECT * FROM source_table;'
+        'INSERT OVERWRITE "test_table" SELECT * FROM source_table;',
       );
     });
 
@@ -341,14 +368,18 @@ describe('HoloTable', () => {
       const table = new HoloTable(mockConnection, 'test_table');
 
       await expect(table.overwrite()).rejects.toThrow(SqlError);
-      await expect(table.overwrite()).rejects.toThrow('Either values or valuesExpression must be provided');
+      await expect(table.overwrite()).rejects.toThrow(
+        'Either values or valuesExpression must be provided',
+      );
     });
 
     it('should throw SqlError when both values and expression provided', async () => {
       const table = new HoloTable(mockConnection, 'test_table');
 
       await expect(table.overwrite([[1]], 'SELECT 1')).rejects.toThrow(SqlError);
-      await expect(table.overwrite([[1]], 'SELECT 1')).rejects.toThrow('Only one of values or valuesExpression');
+      await expect(table.overwrite([[1]], 'SELECT 1')).rejects.toThrow(
+        'Only one of values or valuesExpression',
+      );
     });
   });
 
@@ -360,7 +391,7 @@ describe('HoloTable', () => {
 
       expect(mockConnection.execute).toHaveBeenCalledWith(
         'UPDATE "test_table" SET "name" = $1 WHERE id = 1;',
-        ['new_name']
+        ['new_name'],
       );
     });
 
@@ -371,7 +402,7 @@ describe('HoloTable', () => {
 
       expect(mockConnection.execute).toHaveBeenCalledWith(
         'UPDATE "test_table" "t1" SET "name" = $1;',
-        ['new_name']
+        ['new_name'],
       );
     });
 
@@ -382,7 +413,7 @@ describe('HoloTable', () => {
 
       expect(mockConnection.execute).toHaveBeenCalledWith(
         expect.stringContaining('FROM "other_table" "ot"'),
-        ['new_name']
+        ['new_name'],
       );
     });
   });
@@ -393,9 +424,7 @@ describe('HoloTable', () => {
 
       await table.delete('id = 1');
 
-      expect(mockConnection.execute).toHaveBeenCalledWith(
-        'DELETE FROM "test_table" WHERE id = 1;'
-      );
+      expect(mockConnection.execute).toHaveBeenCalledWith('DELETE FROM "test_table" WHERE id = 1;');
     });
   });
 
@@ -405,9 +434,7 @@ describe('HoloTable', () => {
 
       await table.truncate();
 
-      expect(mockConnection.execute).toHaveBeenCalledWith(
-        'TRUNCATE TABLE "test_table";'
-      );
+      expect(mockConnection.execute).toHaveBeenCalledWith('TRUNCATE TABLE "test_table";');
     });
   });
 
@@ -417,9 +444,7 @@ describe('HoloTable', () => {
 
       await table.drop();
 
-      expect(mockConnection.execute).toHaveBeenCalledWith(
-        'DROP TABLE IF EXISTS "test_table";'
-      );
+      expect(mockConnection.execute).toHaveBeenCalledWith('DROP TABLE IF EXISTS "test_table";');
     });
   });
 
@@ -430,10 +455,10 @@ describe('HoloTable', () => {
       await table.setVectorIndex('embedding', 'Cosine', 'rabitq');
 
       expect(mockConnection.execute).toHaveBeenCalledWith(
-        expect.stringContaining("CALL set_table_property('test_table', 'vectors'")
+        expect.stringContaining("CALL set_table_property('test_table', 'vectors'"),
       );
       expect(mockConnection.execute).toHaveBeenCalledWith(
-        expect.stringContaining('"distance_method": "Cosine"')
+        expect.stringContaining('"distance_method": "Cosine"'),
       );
     });
 
@@ -450,17 +475,17 @@ describe('HoloTable', () => {
         'fp16',
         'ssd_io',
         8192,
-        32
+        32,
       );
 
       expect(mockConnection.execute).toHaveBeenCalledWith(
-        expect.stringContaining('"max_degree": 128')
+        expect.stringContaining('"max_degree": 128'),
       );
       expect(mockConnection.execute).toHaveBeenCalledWith(
-        expect.stringContaining('"ef_construction": 800')
+        expect.stringContaining('"ef_construction": 800'),
       );
       expect(mockConnection.execute).toHaveBeenCalledWith(
-        expect.stringContaining('"use_reorder": true')
+        expect.stringContaining('"use_reorder": true'),
       );
     });
   });
@@ -474,12 +499,8 @@ describe('HoloTable', () => {
         embedding2: { distanceMethod: 'Euclidean', baseQuantizationType: 'sq8' },
       });
 
-      expect(mockConnection.execute).toHaveBeenCalledWith(
-        expect.stringContaining('"embedding1"')
-      );
-      expect(mockConnection.execute).toHaveBeenCalledWith(
-        expect.stringContaining('"embedding2"')
-      );
+      expect(mockConnection.execute).toHaveBeenCalledWith(expect.stringContaining('"embedding1"'));
+      expect(mockConnection.execute).toHaveBeenCalledWith(expect.stringContaining('"embedding2"'));
     });
   });
 
@@ -490,7 +511,7 @@ describe('HoloTable', () => {
       await table.deleteVectorIndexes();
 
       expect(mockConnection.execute).toHaveBeenCalledWith(
-        "CALL set_table_property('test_table', 'vectors', '{}');"
+        "CALL set_table_property('test_table', 'vectors', '{}');",
       );
     });
   });
@@ -574,7 +595,9 @@ describe('HoloTable', () => {
       const table = new HoloTable(mockConnection, 'test_table');
 
       expect(() => table.searchVector([0.1, 0.2, 0.3], 'embedding')).toThrow(SqlError);
-      expect(() => table.searchVector([0.1, 0.2, 0.3], 'embedding')).toThrow('Distance method must be set');
+      expect(() => table.searchVector([0.1, 0.2, 0.3], 'embedding')).toThrow(
+        'Distance method must be set',
+      );
     });
 
     it('should order by ASC for Euclidean distance', () => {
@@ -605,7 +628,7 @@ describe('HoloTable', () => {
       await table.createTextIndex('idx_content', 'content');
 
       expect(mockConnection.execute).toHaveBeenCalledWith(
-        'CREATE INDEX IF NOT EXISTS "idx_content" ON "test_table" USING FULLTEXT ("content");'
+        'CREATE INDEX IF NOT EXISTS "idx_content" ON "test_table" USING FULLTEXT ("content");',
       );
     });
 
@@ -615,7 +638,7 @@ describe('HoloTable', () => {
       await table.createTextIndex('idx_content', 'content', 'jieba');
 
       expect(mockConnection.execute).toHaveBeenCalledWith(
-        expect.stringContaining("tokenizer = 'jieba'")
+        expect.stringContaining("tokenizer = 'jieba'"),
       );
     });
 
@@ -625,7 +648,7 @@ describe('HoloTable', () => {
       await table.createTextIndex('idx_content', 'content', 'jieba', { mode: 'search' });
 
       expect(mockConnection.execute).toHaveBeenCalledWith(
-        expect.stringContaining('analyzer_params')
+        expect.stringContaining('analyzer_params'),
       );
     });
   });
@@ -637,10 +660,10 @@ describe('HoloTable', () => {
       await table.setTextIndex('idx_content', 'ik');
 
       expect(mockConnection.execute).toHaveBeenCalledWith(
-        expect.stringContaining('ALTER INDEX "idx_content" SET')
+        expect.stringContaining('ALTER INDEX "idx_content" SET'),
       );
       expect(mockConnection.execute).toHaveBeenCalledWith(
-        expect.stringContaining("tokenizer = 'ik'")
+        expect.stringContaining("tokenizer = 'ik'"),
       );
     });
   });
@@ -652,7 +675,7 @@ describe('HoloTable', () => {
       await table.resetTextIndex('idx_content');
 
       expect(mockConnection.execute).toHaveBeenCalledWith(
-        'ALTER INDEX "idx_content" RESET (tokenizer);'
+        'ALTER INDEX "idx_content" RESET (tokenizer);',
       );
     });
 
@@ -662,7 +685,7 @@ describe('HoloTable', () => {
       await table.resetTextIndex('idx_content', true);
 
       expect(mockConnection.execute).toHaveBeenCalledWith(
-        'ALTER INDEX "idx_content" RESET (analyzer_params);'
+        'ALTER INDEX "idx_content" RESET (analyzer_params);',
       );
     });
   });
@@ -673,9 +696,7 @@ describe('HoloTable', () => {
 
       await table.dropTextIndex('idx_content');
 
-      expect(mockConnection.execute).toHaveBeenCalledWith(
-        'DROP INDEX IF EXISTS "idx_content";'
-      );
+      expect(mockConnection.execute).toHaveBeenCalledWith('DROP INDEX IF EXISTS "idx_content";');
     });
   });
 
@@ -698,7 +719,7 @@ describe('HoloTable', () => {
       await table.getIndexProperties();
 
       expect(mockConnection.fetchall).toHaveBeenCalledWith(
-        expect.stringContaining("WHERE table_namespace = 'public' AND table_name = 'test_table'")
+        expect.stringContaining("WHERE table_namespace = 'public' AND table_name = 'test_table'"),
       );
     });
   });
@@ -803,7 +824,7 @@ describe('HoloTable', () => {
       const qb = table.getByKey('name', 'test');
       const sql = qb.toString();
 
-      expect(sql).toContain("WHERE \"name\" = 'test'");
+      expect(sql).toContain('WHERE "name" = \'test\'');
     });
 
     it('should handle null values', () => {
@@ -864,28 +885,25 @@ describe('HoloTable', () => {
 
         expect(mockConnection.execute).toHaveBeenCalledWith(
           expect.stringContaining('ON CONFLICT ("id") DO NOTHING'),
-          [1, 'test']
+          [1, 'test'],
         );
       });
 
       it('should upsert with multiple update columns', async () => {
         const table = new HoloTable(mockConnection, 'test_table');
 
-        await table.upsertOne(
-          'id',
-          [1, 'test', 'desc'],
-          ['id', 'name', 'description'],
-          true,
-          ['name', 'description']
-        );
+        await table.upsertOne('id', [1, 'test', 'desc'], ['id', 'name', 'description'], true, [
+          'name',
+          'description',
+        ]);
 
         expect(mockConnection.execute).toHaveBeenCalledWith(
           expect.stringContaining('"name" = EXCLUDED."name"'),
-          [1, 'test', 'desc']
+          [1, 'test', 'desc'],
         );
         expect(mockConnection.execute).toHaveBeenCalledWith(
           expect.stringContaining('"description" = EXCLUDED."description"'),
-          [1, 'test', 'desc']
+          [1, 'test', 'desc'],
         );
       });
     });
@@ -896,27 +914,24 @@ describe('HoloTable', () => {
 
         await table.upsertMulti(
           'id',
-          [[1, 'test1'], [2, 'test2']],
+          [
+            [1, 'test1'],
+            [2, 'test2'],
+          ],
           ['id', 'name'],
-          true
+          true,
         );
 
         expect(mockConnection.execute).toHaveBeenCalledWith(
           expect.stringContaining('DO UPDATE SET'),
-          [1, 'test1', 2, 'test2']
+          [1, 'test1', 2, 'test2'],
         );
       });
 
       it('should handle upsertMulti with empty updateColumns (all columns updated)', async () => {
         const table = new HoloTable(mockConnection, 'test_table');
 
-        await table.upsertMulti(
-          'id',
-          [[1, 'test1']],
-          ['id', 'name'],
-          true,
-          []
-        );
+        await table.upsertMulti('id', [[1, 'test1']], ['id', 'name'], true, []);
 
         // With empty array, it should use all non-conflict columns
         expect(mockConnection.execute).toHaveBeenCalled();
@@ -931,18 +946,21 @@ describe('HoloTable', () => {
 
         expect(mockConnection.execute).toHaveBeenCalledWith(
           'INSERT OVERWRITE "test_table" VALUES ($1, $2);',
-          [1, 'test']
+          [1, 'test'],
         );
       });
 
       it('should overwrite multiple rows', async () => {
         const table = new HoloTable(mockConnection, 'test_table');
 
-        await table.overwrite([[1, 'test1'], [2, 'test2']]);
+        await table.overwrite([
+          [1, 'test1'],
+          [2, 'test2'],
+        ]);
 
         expect(mockConnection.execute).toHaveBeenCalledWith(
           'INSERT OVERWRITE "test_table" VALUES ($1, $2), ($3, $4);',
-          [1, 'test1', 2, 'test2']
+          [1, 'test1', 2, 'test2'],
         );
       });
     });
@@ -955,7 +973,7 @@ describe('HoloTable', () => {
 
         expect(mockConnection.execute).toHaveBeenCalledWith(
           'UPDATE "test_table" SET "status" = $1;',
-          ['inactive']
+          ['inactive'],
         );
       });
 
@@ -966,7 +984,7 @@ describe('HoloTable', () => {
 
         expect(mockConnection.execute).toHaveBeenCalledWith(
           'UPDATE "test_table" SET "status" = $1, "updated_at" = $2;',
-          ['inactive', '2024-01-01']
+          ['inactive', '2024-01-01'],
         );
       });
     });
@@ -1046,7 +1064,7 @@ describe('HoloTable', () => {
 
         expect(mockConnection.execute).toHaveBeenCalledWith(
           'INSERT INTO "test_table" ("user_id", "user_name") VALUES ($1, $2);',
-          [1, 'test']
+          [1, 'test'],
         );
       });
 
@@ -1064,7 +1082,7 @@ describe('HoloTable', () => {
         await table.delete("id = 1 AND status = 'inactive'");
 
         expect(mockConnection.execute).toHaveBeenCalledWith(
-          'DELETE FROM "test_table" WHERE id = 1 AND status = \'inactive\';'
+          'DELETE FROM "test_table" WHERE id = 1 AND status = \'inactive\';',
         );
       });
     });
@@ -1075,11 +1093,9 @@ describe('HoloTable', () => {
 
         await table.createTextIndex('idx_content', 'content', 'ik', { max_token_length: 100 });
 
+        expect(mockConnection.execute).toHaveBeenCalledWith(expect.stringContaining('tokenizer'));
         expect(mockConnection.execute).toHaveBeenCalledWith(
-          expect.stringContaining('tokenizer')
-        );
-        expect(mockConnection.execute).toHaveBeenCalledWith(
-          expect.stringContaining('analyzer_params')
+          expect.stringContaining('analyzer_params'),
         );
       });
     });

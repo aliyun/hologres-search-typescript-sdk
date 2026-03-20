@@ -12,13 +12,14 @@ import { FilterExpression, Filter } from '../src/backend/filter';
 import { SqlError } from '../src/exceptions';
 
 // Mock HoloConnect
-const createMockConnection = () => ({
-  execute: vi.fn().mockResolvedValue(undefined),
-  fetchone: vi.fn().mockResolvedValue({ id: 1, name: 'test' }),
-  fetchall: vi.fn().mockResolvedValue([{ id: 1 }, { id: 2 }]),
-  fetchmany: vi.fn().mockResolvedValue([{ id: 1 }]),
-  getResultColumns: vi.fn().mockReturnValue(['id', 'name']),
-} as unknown as HoloConnect);
+const createMockConnection = () =>
+  ({
+    execute: vi.fn().mockResolvedValue(undefined),
+    fetchone: vi.fn().mockResolvedValue({ id: 1, name: 'test' }),
+    fetchall: vi.fn().mockResolvedValue([{ id: 1 }, { id: 2 }]),
+    fetchmany: vi.fn().mockResolvedValue([{ id: 1 }]),
+    getResultColumns: vi.fn().mockReturnValue(['id', 'name']),
+  }) as unknown as HoloConnect;
 
 describe('QueryBuilder', () => {
   let mockConnection: HoloConnect;
@@ -621,7 +622,7 @@ describe('QueryBuilder', () => {
       await qb.submit();
 
       expect(mockConnection.execute).toHaveBeenCalledWith(
-        expect.stringContaining('SELECT id, name FROM "test_table"')
+        expect.stringContaining('SELECT id, name FROM "test_table"'),
       );
     });
   });
@@ -657,11 +658,7 @@ describe('QueryBuilder', () => {
 
       const result = await qb.fetchmany(5);
 
-      expect(mockConnection.fetchmany).toHaveBeenCalledWith(
-        expect.any(String),
-        undefined,
-        5
-      );
+      expect(mockConnection.fetchmany).toHaveBeenCalledWith(expect.any(String), undefined, 5);
       expect(result).toEqual([{ id: 1 }]);
     });
 
@@ -674,7 +671,7 @@ describe('QueryBuilder', () => {
       expect(mockConnection.fetchmany).toHaveBeenCalledWith(
         expect.any(String),
         undefined,
-        undefined
+        undefined,
       );
     });
   });
@@ -689,9 +686,7 @@ describe('QueryBuilder', () => {
 
       const result = await qb.explain();
 
-      expect(mockConn.fetchall).toHaveBeenCalledWith(
-        expect.stringContaining('EXPLAIN SELECT')
-      );
+      expect(mockConn.fetchall).toHaveBeenCalledWith(expect.stringContaining('EXPLAIN SELECT'));
       expect(result).toEqual([{ 'QUERY PLAN': 'Seq Scan' }]);
     });
   });
@@ -707,7 +702,7 @@ describe('QueryBuilder', () => {
       const result = await qb.explainAnalyze();
 
       expect(mockConn.fetchall).toHaveBeenCalledWith(
-        expect.stringContaining('EXPLAIN ANALYZE SELECT')
+        expect.stringContaining('EXPLAIN ANALYZE SELECT'),
       );
       expect(result).toEqual([{ 'QUERY PLAN': 'Seq Scan (cost=0.00)' }]);
     });
@@ -759,10 +754,7 @@ describe('QueryBuilder', () => {
   describe('complex filter combinations', () => {
     it('should handle complex AND/OR combinations', () => {
       const qb = new QueryBuilder(mockConnection, 'test_table');
-      qb.select('*')
-        .where('age > 18')
-        .andWhere("status = 'active'")
-        .orWhere('admin = true');
+      qb.select('*').where('age > 18').andWhere("status = 'active'").orWhere('admin = true');
 
       const sql = qb.toString();
 
@@ -865,8 +857,11 @@ describe('QueryBuilder', () => {
     describe('selectTokenize and selectTextSearch combined', () => {
       it('should support both selectTokenize and selectTextSearch in same query', () => {
         const qb = new QueryBuilder(mockConnection, 'test_table');
-        qb.selectTokenize('content', undefined, 'tokens', 'jieba')
-          .selectTextSearch('content', 'search query', 'score');
+        qb.selectTokenize('content', undefined, 'tokens', 'jieba').selectTextSearch(
+          'content',
+          'search query',
+          'score',
+        );
 
         const sql = qb.toString();
 
@@ -932,9 +927,7 @@ describe('QueryBuilder', () => {
 
       it('should support cross join followed by inner join', () => {
         const qb = new QueryBuilder(mockConnection, 'table_a', 'a');
-        qb.select('*')
-          .crossJoin('table_b', 'b')
-          .innerJoin('table_c', 'a.id = c.a_id', 'c');
+        qb.select('*').crossJoin('table_b', 'b').innerJoin('table_c', 'a.id = c.a_id', 'c');
 
         const sql = qb.toString();
 
@@ -985,10 +978,7 @@ describe('QueryBuilder', () => {
 
       it('should override distance filter when called multiple times', () => {
         const qb = new QueryBuilder(mockConnection, 'test_table');
-        qb.select('*')
-          .setDistanceColumn('distance')
-          .minDistance(0.2)
-          .maxDistance(0.9);
+        qb.select('*').setDistanceColumn('distance').minDistance(0.2).maxDistance(0.9);
 
         const sql = qb.toString();
 
@@ -1078,15 +1068,9 @@ describe('QueryBuilder', () => {
     describe('text search with all options', () => {
       it('should support text search with all parameters', () => {
         const qb = new QueryBuilder(mockConnection, 'test_table');
-        qb.selectTextSearch(
-          'content',
-          'search terms',
-          'score',
-          'phrase',
-          'AND',
-          'ik',
-          { mode: 'smart' }
-        );
+        qb.selectTextSearch('content', 'search terms', 'score', 'phrase', 'AND', 'ik', {
+          mode: 'smart',
+        });
 
         const sql = qb.toString();
 
@@ -1095,13 +1079,7 @@ describe('QueryBuilder', () => {
 
       it('should support tokenize with all parameters', () => {
         const qb = new QueryBuilder(mockConnection, 'test_table');
-        qb.selectTokenize(
-          'content',
-          undefined,
-          'tokens',
-          'ik',
-          { mode: 'smart' }
-        );
+        qb.selectTokenize('content', undefined, 'tokens', 'ik', { mode: 'smart' });
 
         const sql = qb.toString();
 
@@ -1117,7 +1095,7 @@ describe('QueryBuilder', () => {
         await qb.submit();
 
         expect(mockConnection.execute).toHaveBeenCalledWith(
-          expect.stringContaining('WHERE id = 1')
+          expect.stringContaining('WHERE id = 1'),
         );
       });
 
@@ -1127,9 +1105,7 @@ describe('QueryBuilder', () => {
 
         await qb.fetchone();
 
-        expect(mockConnection.fetchone).toHaveBeenCalledWith(
-          expect.stringContaining('LIMIT 1')
-        );
+        expect(mockConnection.fetchone).toHaveBeenCalledWith(expect.stringContaining('LIMIT 1'));
       });
 
       it('should preserve result columns after fetchall', async () => {
@@ -1145,21 +1121,20 @@ describe('QueryBuilder', () => {
     describe('groupBy edge cases', () => {
       it('should support groupBy with aggregate functions', () => {
         const qb = new QueryBuilder(mockConnection, 'orders');
-        qb.select(['customer_id', 'COUNT(*) as order_count', 'SUM(total) as total_spent'])
-          .groupBy('customer_id');
+        qb.select(['customer_id', 'COUNT(*) as order_count', 'SUM(total) as total_spent']).groupBy(
+          'customer_id',
+        );
 
         const sql = qb.toString();
 
-        expect(sql).toContain('COUNT(*)'); 
+        expect(sql).toContain('COUNT(*)');
         expect(sql).toContain('SUM(total)');
         expect(sql).toContain('GROUP BY customer_id');
       });
 
       it('should override groupBy when called multiple times', () => {
         const qb = new QueryBuilder(mockConnection, 'test_table');
-        qb.select(['category', 'COUNT(*)'])
-          .groupBy('category')
-          .groupBy('subcategory');
+        qb.select(['category', 'COUNT(*)']).groupBy('category').groupBy('subcategory');
 
         const sql = qb.toString();
 

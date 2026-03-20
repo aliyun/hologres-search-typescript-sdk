@@ -102,7 +102,7 @@ export class Client {
   async execute(
     sql: string,
     fetchResult: boolean = false,
-    useTransaction?: boolean
+    useTransaction?: boolean,
   ): Promise<Record<string, unknown>[] | void> {
     if (!this._backend) {
       throw new ConnectionError('Client not connected. Call connect() first.');
@@ -168,7 +168,7 @@ export class Client {
   async insertOne(
     tableName: string,
     values: unknown[],
-    columnNames?: string[]
+    columnNames?: string[],
   ): Promise<HoloTable> {
     const table = await this._findTable(tableName);
     return table.insertOne(values, columnNames);
@@ -185,7 +185,7 @@ export class Client {
   async insertMulti(
     tableName: string,
     values: unknown[][],
-    columnNames?: string[]
+    columnNames?: string[],
   ): Promise<HoloTable> {
     const table = await this._findTable(tableName);
     return table.insertMulti(values, columnNames);
@@ -218,7 +218,7 @@ export class Client {
     preciseQuantizationType: PreciseQuantizationType = 'fp32',
     preciseIoType: PreciseIOType = 'block_memory_io',
     maxTotalSizeToMergeMb: number = 4096,
-    buildThreadCount: number = 16
+    buildThreadCount: number = 16,
   ): Promise<HoloTable> {
     const table = await this._findTable(tableName);
     return table.setVectorIndex(
@@ -231,7 +231,7 @@ export class Client {
       preciseQuantizationType,
       preciseIoType,
       maxTotalSizeToMergeMb,
-      buildThreadCount
+      buildThreadCount,
     );
   }
 
@@ -255,7 +255,7 @@ export class Client {
    */
   async setVectorIndexes(
     tableName: string,
-    columnConfigs: Record<string, VectorIndexConfig>
+    columnConfigs: Record<string, VectorIndexConfig>,
   ): Promise<HoloTable> {
     const table = await this._findTable(tableName);
     return table.setVectorIndexes(columnConfigs);

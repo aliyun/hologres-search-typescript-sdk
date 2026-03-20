@@ -78,13 +78,7 @@ export type TokenizerType =
 /**
  * Text filter type for text search preprocessing.
  */
-export type TextFilterType =
-  | 'lowercase'
-  | 'stop'
-  | 'stemmer'
-  | 'length'
-  | 'removepunct'
-  | 'pinyin';
+export type TextFilterType = 'lowercase' | 'stop' | 'stemmer' | 'length' | 'removepunct' | 'pinyin';
 
 /**
  * Text search mode type.

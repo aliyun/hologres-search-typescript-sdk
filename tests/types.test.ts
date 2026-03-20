@@ -58,7 +58,7 @@ describe('Type Aliases', () => {
   describe('DistanceType', () => {
     it('should accept valid distance types', () => {
       const validDistances: DistanceType[] = ['Euclidean', 'InnerProduct', 'Cosine'];
-      
+
       for (const distance of validDistances) {
         expect(['Euclidean', 'InnerProduct', 'Cosine']).toContain(distance);
       }
@@ -67,8 +67,14 @@ describe('Type Aliases', () => {
 
   describe('BaseQuantizationType', () => {
     it('should accept valid base quantization types', () => {
-      const validQuantizations: BaseQuantizationType[] = ['sq8', 'sq8_uniform', 'fp16', 'fp32', 'rabitq'];
-      
+      const validQuantizations: BaseQuantizationType[] = [
+        'sq8',
+        'sq8_uniform',
+        'fp16',
+        'fp32',
+        'rabitq',
+      ];
+
       for (const quantization of validQuantizations) {
         expect(['sq8', 'sq8_uniform', 'fp16', 'fp32', 'rabitq']).toContain(quantization);
       }
@@ -78,7 +84,7 @@ describe('Type Aliases', () => {
   describe('PreciseQuantizationType', () => {
     it('should accept valid precise quantization types', () => {
       const validQuantizations: PreciseQuantizationType[] = ['sq8', 'sq8_uniform', 'fp16', 'fp32'];
-      
+
       for (const quantization of validQuantizations) {
         expect(['sq8', 'sq8_uniform', 'fp16', 'fp32']).toContain(quantization);
       }
@@ -88,7 +94,7 @@ describe('Type Aliases', () => {
   describe('PreciseIOType', () => {
     it('should accept valid precise IO types', () => {
       const validIOTypes: PreciseIOType[] = ['block_memory_io', 'reader_io'];
-      
+
       for (const ioType of validIOTypes) {
         expect(['block_memory_io', 'reader_io']).toContain(ioType);
       }
@@ -98,9 +104,17 @@ describe('Type Aliases', () => {
   describe('TokenizerType', () => {
     it('should accept valid tokenizer types', () => {
       const validTokenizers: TokenizerType[] = [
-        'jieba', 'ik', 'icu', 'whitespace', 'standard', 'keyword', 'simple', 'ngram', 'pinyin'
+        'jieba',
+        'ik',
+        'icu',
+        'whitespace',
+        'standard',
+        'keyword',
+        'simple',
+        'ngram',
+        'pinyin',
       ];
-      
+
       for (const tokenizer of validTokenizers) {
         expect(validTokenizers).toContain(tokenizer);
       }
@@ -110,9 +124,14 @@ describe('Type Aliases', () => {
   describe('TextFilterType', () => {
     it('should accept valid text filter types', () => {
       const validFilters: TextFilterType[] = [
-        'lowercase', 'stop', 'stemmer', 'length', 'removepunct', 'pinyin'
+        'lowercase',
+        'stop',
+        'stemmer',
+        'length',
+        'removepunct',
+        'pinyin',
       ];
-      
+
       for (const filter of validFilters) {
         expect(validFilters).toContain(filter);
       }
@@ -122,7 +141,7 @@ describe('Type Aliases', () => {
   describe('TextSearchModeType', () => {
     it('should accept valid text search mode types', () => {
       const validModes: TextSearchModeType[] = ['match', 'phrase', 'natural_language', 'term'];
-      
+
       for (const mode of validModes) {
         expect(validModes).toContain(mode);
       }
@@ -132,7 +151,7 @@ describe('Type Aliases', () => {
   describe('TextSearchOperatorType', () => {
     it('should accept valid text search operator types', () => {
       const validOperators: TextSearchOperatorType[] = ['AND', 'OR'];
-      
+
       for (const operator of validOperators) {
         expect(validOperators).toContain(operator);
       }

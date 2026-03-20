@@ -98,7 +98,7 @@ export function quoteLiteral(value: string): string {
 export function buildAnalyzerParamsSql(
   tokenizer?: TokenizerType,
   tokenizerParams?: TokenizerParams,
-  filterParams?: FilterParams
+  filterParams?: FilterParams,
 ): string | null {
   if (tokenizer === undefined || (tokenizerParams === undefined && filterParams === undefined)) {
     return null;

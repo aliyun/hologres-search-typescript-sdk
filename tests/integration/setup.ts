@@ -67,10 +67,7 @@ export function generateTableName(prefix: string): string {
  * @param client - Connected client instance
  * @param tableName - Table name to drop
  */
-export async function cleanupTable(
-  client: Client,
-  tableName: string
-): Promise<void> {
+export async function cleanupTable(client: Client, tableName: string): Promise<void> {
   try {
     await client.dropTable(tableName);
   } catch {
@@ -84,10 +81,7 @@ export async function cleanupTable(
  * @param client - Connected client instance
  * @param tableNames - Array of table names to drop
  */
-export async function cleanupTables(
-  client: Client,
-  tableNames: string[]
-): Promise<void> {
+export async function cleanupTables(client: Client, tableNames: string[]): Promise<void> {
   for (const tableName of tableNames) {
     await cleanupTable(client, tableName);
   }
@@ -133,7 +127,7 @@ export const TestUtils = {
    */
   generateVector(dimensions: number, seed?: number): number[] {
     const vector: number[] = [];
-    let value = seed ?? Math.random();
+    const value = seed ?? Math.random();
     for (let i = 0; i < dimensions; i++) {
       vector.push(parseFloat((value + i * 0.1).toFixed(4)));
     }

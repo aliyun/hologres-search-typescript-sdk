@@ -75,9 +75,4 @@ export {
 } from './backend';
 
 // SQL utility types
-export type {
-  FilterParams,
-  TokenizerParams,
-  TextSearchOptions,
-  FilterParamValue,
-} from './backend';
+export type { FilterParams, TokenizerParams, TextSearchOptions, FilterParamValue } from './backend';

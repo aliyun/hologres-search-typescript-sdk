@@ -148,7 +148,7 @@ describe('HoloConnect', () => {
 
       await conn.execute('INSERT INTO test VALUES (1)', undefined, false);
 
-      const calls = mockClientQuery.mock.calls.map(c => c[0]);
+      const calls = mockClientQuery.mock.calls.map((c) => c[0]);
       expect(calls).not.toContain('BEGIN');
       expect(calls).not.toContain('COMMIT');
     });
@@ -259,7 +259,9 @@ describe('HoloConnect', () => {
       const conn = new HoloConnect(sampleConnectionConfig);
 
       await expect(conn.fetchall('SELECT * FROM test')).rejects.toThrow(ConnectionError);
-      await expect(conn.fetchall('SELECT * FROM test')).rejects.toThrow('Connection not established');
+      await expect(conn.fetchall('SELECT * FROM test')).rejects.toThrow(
+        'Connection not established',
+      );
     });
 
     it('should return all rows', async () => {
@@ -328,8 +330,12 @@ describe('HoloConnect', () => {
     it('should throw ConnectionError when not connected', async () => {
       const conn = new HoloConnect(sampleConnectionConfig);
 
-      await expect(conn.fetchmany('SELECT * FROM test', undefined, 5)).rejects.toThrow(ConnectionError);
-      await expect(conn.fetchmany('SELECT * FROM test', undefined, 5)).rejects.toThrow('Connection not established');
+      await expect(conn.fetchmany('SELECT * FROM test', undefined, 5)).rejects.toThrow(
+        ConnectionError,
+      );
+      await expect(conn.fetchmany('SELECT * FROM test', undefined, 5)).rejects.toThrow(
+        'Connection not established',
+      );
     });
 
     it('should return limited rows', async () => {
@@ -480,9 +486,9 @@ describe('HoloConnect', () => {
 
       await conn.execute('INSERT INTO test VALUES (1)');
 
-      const calls = mockClientQuery.mock.calls.map(c => c[0]);
-      expect(calls.filter(c => c === 'BEGIN').length).toBe(0);
-      expect(calls.filter(c => c === 'COMMIT').length).toBe(0);
+      const calls = mockClientQuery.mock.calls.map((c) => c[0]);
+      expect(calls.filter((c) => c === 'BEGIN').length).toBe(0);
+      expect(calls.filter((c) => c === 'COMMIT').length).toBe(0);
     });
 
     it('should override autocommit when useTransaction is explicitly set', async () => {
@@ -679,7 +685,7 @@ describe('HoloConnect', () => {
 
       expect(mockClientQuery).toHaveBeenCalledWith(
         'INSERT INTO test VALUES ($1, $2, $3, $4, $5)',
-        params
+        params,
       );
     });
   });

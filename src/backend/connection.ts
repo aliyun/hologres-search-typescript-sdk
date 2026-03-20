@@ -67,7 +67,7 @@ export class HoloConnect {
       const errorMessage = e instanceof Error ? e.message : String(e);
       throw new ConnectionError(
         `Failed to connect to Hologres database: ${errorMessage}`,
-        this._config
+        this._config,
       );
     }
   }
@@ -89,11 +89,7 @@ export class HoloConnect {
    * @param params - Variables to bind to the query
    * @param useTransaction - Whether to execute query in a transaction
    */
-  async execute(
-    query: string,
-    params?: unknown[],
-    useTransaction?: boolean
-  ): Promise<void> {
+  async execute(query: string, params?: unknown[], useTransaction?: boolean): Promise<void> {
     if (!this._pool) {
       throw new ConnectionError('Connection not established. Call connect() first.');
     }
@@ -147,10 +143,7 @@ export class HoloConnect {
    * @param params - Variables to bind to the query
    * @returns Single row as object or null
    */
-  async fetchone(
-    query: string,
-    params?: unknown[]
-  ): Promise<Record<string, unknown> | null> {
+  async fetchone(query: string, params?: unknown[]): Promise<Record<string, unknown> | null> {
     if (!this._pool) {
       throw new ConnectionError('Connection not established. Call connect() first.');
     }
@@ -203,10 +196,7 @@ export class HoloConnect {
    * @param params - Variables to bind to the query
    * @returns List of all rows as objects
    */
-  async fetchall(
-    query: string,
-    params?: unknown[]
-  ): Promise<Record<string, unknown>[]> {
+  async fetchall(query: string, params?: unknown[]): Promise<Record<string, unknown>[]> {
     if (!this._pool) {
       throw new ConnectionError('Connection not established. Call connect() first.');
     }
@@ -263,7 +253,7 @@ export class HoloConnect {
   async fetchmany(
     query: string,
     params?: unknown[],
-    size?: number
+    size?: number,
   ): Promise<Record<string, unknown>[]> {
     if (!this._pool) {
       throw new ConnectionError('Connection not established. Call connect() first.');

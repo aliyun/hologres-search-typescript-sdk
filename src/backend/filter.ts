@@ -5,12 +5,13 @@
  */
 
 import { SqlError } from '../exceptions';
-import type {
-  TextSearchModeType,
-  TextSearchOperatorType,
-  TokenizerType,
-} from '../types';
-import { buildTextSearchSql, type FilterParams, type TokenizerParams, type TextSearchOptions } from './utils/sql-utils';
+import type { TextSearchModeType, TextSearchOperatorType, TokenizerType } from '../types';
+import {
+  buildTextSearchSql,
+  type FilterParams,
+  type TokenizerParams,
+  type TextSearchOptions,
+} from './utils/sql-utils';
 
 // =============================================================================
 // Logical Operator Enum
@@ -197,24 +198,18 @@ export function Filter(condition: string): FilterExpression {
  * query.where(AndFilter("age > 18", "status = 'active'"));
  * query.where(AndFilter(Filter("category = 'books'"), Filter("price < 100")));
  */
-export function AndFilter(
-  ...conditions: (string | FilterExpression)[]
-): FilterExpression {
+export function AndFilter(...conditions: (string | FilterExpression)[]): FilterExpression {
   if (conditions.length === 0) {
     throw new SqlError('At least one condition is required for AndFilter');
   }
 
   let result: FilterExpression =
-    conditions[0] instanceof FilterExpression
-      ? conditions[0]
-      : new FilterExpression(conditions[0]);
+    conditions[0] instanceof FilterExpression ? conditions[0] : new FilterExpression(conditions[0]);
 
   for (let i = 1; i < conditions.length; i++) {
     const condition = conditions[i];
     const filterExpr =
-      condition instanceof FilterExpression
-        ? condition
-        : new FilterExpression(condition);
+      condition instanceof FilterExpression ? condition : new FilterExpression(condition);
     result = result.and(filterExpr);
   }
 
@@ -232,24 +227,18 @@ export function AndFilter(
  * query.where(OrFilter("category = 'premium'", "vip = true"));
  * query.where(OrFilter(Filter("discount > 0.5"), Filter("member = true")));
  */
-export function OrFilter(
-  ...conditions: (string | FilterExpression)[]
-): FilterExpression {
+export function OrFilter(...conditions: (string | FilterExpression)[]): FilterExpression {
   if (conditions.length === 0) {
     throw new SqlError('At least one condition is required for OrFilter');
   }
 
   let result: FilterExpression =
-    conditions[0] instanceof FilterExpression
-      ? conditions[0]
-      : new FilterExpression(conditions[0]);
+    conditions[0] instanceof FilterExpression ? conditions[0] : new FilterExpression(conditions[0]);
 
   for (let i = 1; i < conditions.length; i++) {
     const condition = conditions[i];
     const filterExpr =
-      condition instanceof FilterExpression
-        ? condition
-        : new FilterExpression(condition);
+      condition instanceof FilterExpression ? condition : new FilterExpression(condition);
     result = result.or(filterExpr);
   }
 
@@ -268,9 +257,7 @@ export function OrFilter(
  */
 export function NotFilter(condition: string | FilterExpression): FilterExpression {
   const filterExpr =
-    condition instanceof FilterExpression
-      ? condition
-      : new FilterExpression(condition);
+    condition instanceof FilterExpression ? condition : new FilterExpression(condition);
   return filterExpr.not();
 }
 
@@ -320,7 +307,7 @@ export function TextSearchFilter(
   column: string,
   expression: string,
   minThreshold: number = 0,
-  options?: TextSearchFilterOptions
+  options?: TextSearchFilterOptions,
 ): FilterExpression {
   const textSearchClause = buildTextSearchSql({
     column,
