@@ -12,7 +12,9 @@
       "types": "./dist/index.d.ts"
     }
   },
-  "files": ["dist"],
+  "files": [
+    "dist"
+  ],
   "scripts": {
     "build": "tsup",
     "test": "vitest run",
@@ -32,6 +34,7 @@
     "@types/pg": "^8.11.0",
     "@typescript-eslint/eslint-plugin": "^7.0.0",
     "@typescript-eslint/parser": "^7.0.0",
+    "@vitest/coverage-v8": "^1.6.0",
     "eslint": "^8.57.0",
     "eslint-config-prettier": "^9.1.0",
     "prettier": "^3.2.0",
@@ -43,5 +46,11 @@
     "node": ">=18.0.0"
   },
   "license": "Apache-2.0",
-  "keywords": ["hologres", "vector-search", "full-text-search", "postgresql", "sdk"]
+  "keywords": [
+    "hologres",
+    "vector-search",
+    "full-text-search",
+    "postgresql",
+    "sdk"
+  ]
 }
