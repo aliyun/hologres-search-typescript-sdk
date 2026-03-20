@@ -1,0 +1,532 @@
+/**
+ * Tests for HoloConnect class in Holo Search SDK.
+ *
+ * This module contains comprehensive tests for connection functionality.
+ */
+
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { ConnectionError, QueryError } from '../src/exceptions';
+import type { ConnectionConfig } from '../src/types';
+
+// Mock pg module with factory functions
+const mockRelease = vi.fn();
+const mockClientQuery = vi.fn();
+const mockEnd = vi.fn();
+const mockPoolConnect = vi.fn();
+
+vi.mock('pg', () => ({
+  Pool: vi.fn().mockImplementation(() => ({
+    connect: mockPoolConnect,
+    end: mockEnd,
+  })),
+}));
+
+// Import after mock
+import { HoloConnect } from '../src/backend/connection';
+
+// Sample connection config for testing
+const sampleConnectionConfig: ConnectionConfig = {
+  host: 'localhost',
+  port: 5432,
+  database: 'test_db',
+  accessKeyId: 'test_user',
+  accessKeySecret: 'test_password',
+  schema: 'public',
+  autocommit: false,
+};
+
+describe('HoloConnect', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    // Default mock implementation
+    mockPoolConnect.mockResolvedValue({
+      query: mockClientQuery,
+      release: mockRelease,
+    });
+    mockClientQuery.mockResolvedValue({ rows: [], fields: [] });
+    mockEnd.mockResolvedValue(undefined);
+  });
+
+  afterEach(() => {
+    vi.clearAllMocks();
+  });
+
+  describe('initialization', () => {
+    it('should initialize with connection config', () => {
+      const conn = new HoloConnect(sampleConnectionConfig);
+
+      expect(conn.getConfig()).toEqual(sampleConnectionConfig);
+    });
+
+    it('should have null result columns initially', () => {
+      const conn = new HoloConnect(sampleConnectionConfig);
+
+      expect(conn.getResultColumns()).toBeNull();
+    });
+  });
+
+  describe('getConfig()', () => {
+    it('should return connection config', () => {
+      const conn = new HoloConnect(sampleConnectionConfig);
+
+      const config = conn.getConfig();
+
+      expect(config).toEqual(sampleConnectionConfig);
+      expect(config.host).toBe('localhost');
+      expect(config.port).toBe(5432);
+      expect(config.database).toBe('test_db');
+    });
+  });
+
+  describe('connect()', () => {
+    it('should connect successfully', async () => {
+      const conn = new HoloConnect(sampleConnectionConfig);
+      const result = await conn.connect();
+
+      expect(result).toBe(conn);
+    });
+
+    it('should set search_path on connect', async () => {
+      const conn = new HoloConnect(sampleConnectionConfig);
+      await conn.connect();
+
+      expect(mockClientQuery).toHaveBeenCalledWith('SET search_path TO public');
+      expect(mockRelease).toHaveBeenCalled();
+    });
+
+    it('should throw ConnectionError on failure', async () => {
+      mockPoolConnect.mockReset();
+      mockPoolConnect.mockRejectedValue(new Error('Connection failed'));
+
+      const conn = new HoloConnect(sampleConnectionConfig);
+
+      await expect(conn.connect()).rejects.toThrow(ConnectionError);
+    });
+  });
+
+  describe('close()', () => {
+    it('should close connection', async () => {
+      const conn = new HoloConnect(sampleConnectionConfig);
+      await conn.connect();
+      await conn.close();
+
+      expect(mockEnd).toHaveBeenCalled();
+    });
+
+    it('should handle close without connection', async () => {
+      const conn = new HoloConnect(sampleConnectionConfig);
+
+      // Should not throw any error
+      await expect(conn.close()).resolves.not.toThrow();
+    });
+  });
+
+  describe('execute()', () => {
+    it('should throw ConnectionError when not connected', async () => {
+      const conn = new HoloConnect(sampleConnectionConfig);
+
+      await expect(conn.execute('SELECT 1')).rejects.toThrow(ConnectionError);
+      await expect(conn.execute('SELECT 1')).rejects.toThrow('Connection not established');
+    });
+
+    it('should execute query with transaction', async () => {
+      const conn = new HoloConnect(sampleConnectionConfig);
+      await conn.connect();
+
+      await conn.execute('INSERT INTO test VALUES (1)', undefined, true);
+
+      expect(mockClientQuery).toHaveBeenCalledWith('BEGIN');
+      expect(mockClientQuery).toHaveBeenCalledWith('INSERT INTO test VALUES (1)', undefined);
+      expect(mockClientQuery).toHaveBeenCalledWith('COMMIT');
+    });
+
+    it('should execute query without transaction when useTransaction is false', async () => {
+      const configWithAutocommit = { ...sampleConnectionConfig, autocommit: true };
+
+      const conn = new HoloConnect(configWithAutocommit);
+      await conn.connect();
+
+      await conn.execute('INSERT INTO test VALUES (1)', undefined, false);
+
+      const calls = mockClientQuery.mock.calls.map(c => c[0]);
+      expect(calls).not.toContain('BEGIN');
+      expect(calls).not.toContain('COMMIT');
+    });
+
+    it('should execute query with params', async () => {
+      const conn = new HoloConnect(sampleConnectionConfig);
+      await conn.connect();
+
+      const params = [1, 'test'];
+      await conn.execute('INSERT INTO test VALUES ($1, $2)', params, true);
+
+      expect(mockClientQuery).toHaveBeenCalledWith('INSERT INTO test VALUES ($1, $2)', params);
+    });
+
+    it('should throw QueryError on execution failure', async () => {
+      const conn = new HoloConnect(sampleConnectionConfig);
+      await conn.connect();
+
+      mockClientQuery
+        .mockResolvedValueOnce({ rows: [] }) // search_path
+        .mockResolvedValueOnce({ rows: [] }) // BEGIN
+        .mockRejectedValueOnce(new Error('Query error'));
+
+      await expect(conn.execute('INVALID SQL', undefined, true)).rejects.toThrow(QueryError);
+    });
+
+    it('should save result columns from fields', async () => {
+      const conn = new HoloConnect(sampleConnectionConfig);
+      await conn.connect();
+
+      mockClientQuery.mockResolvedValue({
+        rows: [],
+        fields: [{ name: 'id' }, { name: 'name' }],
+      });
+
+      await conn.execute('SELECT id, name FROM test', undefined, false);
+
+      expect(conn.getResultColumns()).toEqual(['id', 'name']);
+    });
+  });
+
+  describe('fetchone()', () => {
+    it('should throw ConnectionError when not connected', async () => {
+      const conn = new HoloConnect(sampleConnectionConfig);
+
+      await expect(conn.fetchone('SELECT 1')).rejects.toThrow(ConnectionError);
+      await expect(conn.fetchone('SELECT 1')).rejects.toThrow('Connection not established');
+    });
+
+    it('should return single row', async () => {
+      const conn = new HoloConnect(sampleConnectionConfig);
+      await conn.connect();
+
+      mockClientQuery.mockResolvedValue({
+        rows: [{ id: 1, name: 'test' }],
+        fields: [{ name: 'id' }, { name: 'name' }],
+      });
+
+      const result = await conn.fetchone('SELECT * FROM test WHERE id = 1');
+
+      expect(result).toEqual({ id: 1, name: 'test' });
+    });
+
+    it('should return null when no rows', async () => {
+      const conn = new HoloConnect(sampleConnectionConfig);
+      await conn.connect();
+
+      mockClientQuery.mockResolvedValue({
+        rows: [],
+        fields: [{ name: 'id' }],
+      });
+
+      const result = await conn.fetchone('SELECT * FROM test WHERE id = 999');
+
+      expect(result).toBeNull();
+    });
+
+    it('should commit when autocommit is false', async () => {
+      const conn = new HoloConnect(sampleConnectionConfig);
+      await conn.connect();
+
+      mockClientQuery.mockResolvedValue({
+        rows: [{ id: 1 }],
+        fields: [{ name: 'id' }],
+      });
+
+      await conn.fetchone('SELECT * FROM test');
+
+      expect(mockClientQuery).toHaveBeenCalledWith('BEGIN');
+      expect(mockClientQuery).toHaveBeenCalledWith('COMMIT');
+    });
+
+    it('should throw QueryError on failure', async () => {
+      const conn = new HoloConnect(sampleConnectionConfig);
+      await conn.connect();
+
+      mockClientQuery
+        .mockResolvedValueOnce({ rows: [] }) // search_path
+        .mockResolvedValueOnce({ rows: [] }) // BEGIN
+        .mockRejectedValueOnce(new Error('Query error'));
+
+      await expect(conn.fetchone('INVALID SQL')).rejects.toThrow(QueryError);
+    });
+  });
+
+  describe('fetchall()', () => {
+    it('should throw ConnectionError when not connected', async () => {
+      const conn = new HoloConnect(sampleConnectionConfig);
+
+      await expect(conn.fetchall('SELECT * FROM test')).rejects.toThrow(ConnectionError);
+      await expect(conn.fetchall('SELECT * FROM test')).rejects.toThrow('Connection not established');
+    });
+
+    it('should return all rows', async () => {
+      const conn = new HoloConnect(sampleConnectionConfig);
+      await conn.connect();
+
+      mockClientQuery.mockResolvedValue({
+        rows: [
+          { id: 1, name: 'test1' },
+          { id: 2, name: 'test2' },
+        ],
+        fields: [{ name: 'id' }, { name: 'name' }],
+      });
+
+      const result = await conn.fetchall('SELECT * FROM test');
+
+      expect(result).toEqual([
+        { id: 1, name: 'test1' },
+        { id: 2, name: 'test2' },
+      ]);
+    });
+
+    it('should return empty array when no rows', async () => {
+      const conn = new HoloConnect(sampleConnectionConfig);
+      await conn.connect();
+
+      mockClientQuery.mockResolvedValue({
+        rows: [],
+        fields: [],
+      });
+
+      const result = await conn.fetchall('SELECT * FROM empty_table');
+
+      expect(result).toEqual([]);
+    });
+
+    it('should commit when autocommit is false', async () => {
+      const conn = new HoloConnect(sampleConnectionConfig);
+      await conn.connect();
+
+      mockClientQuery.mockResolvedValue({
+        rows: [{ id: 1 }],
+        fields: [{ name: 'id' }],
+      });
+
+      await conn.fetchall('SELECT * FROM test');
+
+      expect(mockClientQuery).toHaveBeenCalledWith('BEGIN');
+      expect(mockClientQuery).toHaveBeenCalledWith('COMMIT');
+    });
+
+    it('should throw QueryError on failure', async () => {
+      const conn = new HoloConnect(sampleConnectionConfig);
+      await conn.connect();
+
+      mockClientQuery
+        .mockResolvedValueOnce({ rows: [] }) // search_path
+        .mockResolvedValueOnce({ rows: [] }) // BEGIN
+        .mockRejectedValueOnce(new Error('Query error'));
+
+      await expect(conn.fetchall('INVALID SQL')).rejects.toThrow(QueryError);
+    });
+  });
+
+  describe('fetchmany()', () => {
+    it('should throw ConnectionError when not connected', async () => {
+      const conn = new HoloConnect(sampleConnectionConfig);
+
+      await expect(conn.fetchmany('SELECT * FROM test', undefined, 5)).rejects.toThrow(ConnectionError);
+      await expect(conn.fetchmany('SELECT * FROM test', undefined, 5)).rejects.toThrow('Connection not established');
+    });
+
+    it('should return limited rows', async () => {
+      const conn = new HoloConnect(sampleConnectionConfig);
+      await conn.connect();
+
+      mockClientQuery.mockResolvedValue({
+        rows: [
+          { id: 1, name: 'test1' },
+          { id: 2, name: 'test2' },
+          { id: 3, name: 'test3' },
+        ],
+        fields: [{ name: 'id' }, { name: 'name' }],
+      });
+
+      const result = await conn.fetchmany('SELECT * FROM test', undefined, 2);
+
+      expect(result).toEqual([
+        { id: 1, name: 'test1' },
+        { id: 2, name: 'test2' },
+      ]);
+    });
+
+    it('should return all rows when size is 0', async () => {
+      const conn = new HoloConnect(sampleConnectionConfig);
+      await conn.connect();
+
+      mockClientQuery.mockResolvedValue({
+        rows: [
+          { id: 1, name: 'test1' },
+          { id: 2, name: 'test2' },
+        ],
+        fields: [{ name: 'id' }, { name: 'name' }],
+      });
+
+      const result = await conn.fetchmany('SELECT * FROM test', undefined, 0);
+
+      expect(result).toEqual([
+        { id: 1, name: 'test1' },
+        { id: 2, name: 'test2' },
+      ]);
+    });
+
+    it('should return all rows when size is undefined', async () => {
+      const conn = new HoloConnect(sampleConnectionConfig);
+      await conn.connect();
+
+      mockClientQuery.mockResolvedValue({
+        rows: [
+          { id: 1, name: 'test1' },
+          { id: 2, name: 'test2' },
+        ],
+        fields: [{ name: 'id' }, { name: 'name' }],
+      });
+
+      const result = await conn.fetchmany('SELECT * FROM test');
+
+      expect(result).toEqual([
+        { id: 1, name: 'test1' },
+        { id: 2, name: 'test2' },
+      ]);
+    });
+
+    it('should commit when autocommit is false', async () => {
+      const conn = new HoloConnect(sampleConnectionConfig);
+      await conn.connect();
+
+      mockClientQuery.mockResolvedValue({
+        rows: [{ id: 1 }],
+        fields: [{ name: 'id' }],
+      });
+
+      await conn.fetchmany('SELECT * FROM test', undefined, 5);
+
+      expect(mockClientQuery).toHaveBeenCalledWith('BEGIN');
+      expect(mockClientQuery).toHaveBeenCalledWith('COMMIT');
+    });
+
+    it('should throw QueryError on failure', async () => {
+      const conn = new HoloConnect(sampleConnectionConfig);
+      await conn.connect();
+
+      mockClientQuery
+        .mockResolvedValueOnce({ rows: [] }) // search_path
+        .mockResolvedValueOnce({ rows: [] }) // BEGIN
+        .mockRejectedValueOnce(new Error('Query error'));
+
+      await expect(conn.fetchmany('INVALID SQL', undefined, 5)).rejects.toThrow(QueryError);
+    });
+  });
+
+  describe('getResultColumns()', () => {
+    it('should return null when no query executed', () => {
+      const conn = new HoloConnect(sampleConnectionConfig);
+
+      expect(conn.getResultColumns()).toBeNull();
+    });
+
+    it('should return column names after query', async () => {
+      const conn = new HoloConnect(sampleConnectionConfig);
+      await conn.connect();
+
+      mockClientQuery.mockResolvedValue({
+        rows: [{ id: 1, name: 'test', value: 100 }],
+        fields: [{ name: 'id' }, { name: 'name' }, { name: 'value' }],
+      });
+
+      await conn.fetchone('SELECT id, name, value FROM test');
+
+      expect(conn.getResultColumns()).toEqual(['id', 'name', 'value']);
+    });
+
+    it('should return null when fields are empty', async () => {
+      const conn = new HoloConnect(sampleConnectionConfig);
+      await conn.connect();
+
+      mockClientQuery.mockResolvedValue({
+        rows: [],
+        fields: [],
+      });
+
+      await conn.fetchall('SELECT * FROM empty_table');
+
+      expect(conn.getResultColumns()).toBeNull();
+    });
+  });
+
+  describe('autocommit behavior', () => {
+    it('should use transaction when autocommit is false and useTransaction is undefined', async () => {
+      const conn = new HoloConnect(sampleConnectionConfig);
+      await conn.connect();
+
+      mockClientQuery.mockResolvedValue({ rows: [], fields: [] });
+
+      await conn.execute('INSERT INTO test VALUES (1)');
+
+      expect(mockClientQuery).toHaveBeenCalledWith('BEGIN');
+      expect(mockClientQuery).toHaveBeenCalledWith('COMMIT');
+    });
+
+    it('should not use transaction when autocommit is true and useTransaction is undefined', async () => {
+      const configWithAutocommit = { ...sampleConnectionConfig, autocommit: true };
+
+      const conn = new HoloConnect(configWithAutocommit);
+      await conn.connect();
+
+      mockClientQuery.mockResolvedValue({ rows: [], fields: [] });
+
+      await conn.execute('INSERT INTO test VALUES (1)');
+
+      const calls = mockClientQuery.mock.calls.map(c => c[0]);
+      expect(calls.filter(c => c === 'BEGIN').length).toBe(0);
+      expect(calls.filter(c => c === 'COMMIT').length).toBe(0);
+    });
+
+    it('should override autocommit when useTransaction is explicitly set', async () => {
+      const configWithAutocommit = { ...sampleConnectionConfig, autocommit: true };
+
+      const conn = new HoloConnect(configWithAutocommit);
+      await conn.connect();
+
+      mockClientQuery.mockResolvedValue({ rows: [], fields: [] });
+
+      // Force transaction even with autocommit=true
+      await conn.execute('INSERT INTO test VALUES (1)', undefined, true);
+
+      expect(mockClientQuery).toHaveBeenCalledWith('BEGIN');
+      expect(mockClientQuery).toHaveBeenCalledWith('COMMIT');
+    });
+  });
+
+  describe('schema handling', () => {
+    it('should use default schema when not specified', async () => {
+      const configWithoutSchema = {
+        host: 'localhost',
+        port: 5432,
+        database: 'test_db',
+        accessKeyId: 'test_user',
+        accessKeySecret: 'test_password',
+      };
+
+      const conn = new HoloConnect(configWithoutSchema);
+      await conn.connect();
+
+      expect(mockClientQuery).toHaveBeenCalledWith('SET search_path TO public');
+    });
+
+    it('should use custom schema when specified', async () => {
+      const configWithCustomSchema = {
+        ...sampleConnectionConfig,
+        schema: 'custom_schema',
+      };
+
+      const conn = new HoloConnect(configWithCustomSchema);
+      await conn.connect();
+
+      expect(mockClientQuery).toHaveBeenCalledWith('SET search_path TO custom_schema');
+    });
+  });
+});

@@ -1,98 +1,116 @@
 # Holo Search SDK
 
-A Python SDK for Hologres data retrieval operations, supporting vector search and full-text indexing.
+A TypeScript SDK for Hologres data retrieval operations, supporting vector search and full-text indexing.
 
 ## ✨ Attributes
 
 - **🔍 Vector search**: Retrieval feature based on semantic similarity
 - **📝 Full-text index**: Traditional keyword-based retrieval
 - **💾 CRUD operations**: Full create, read, update, delete capabilities (upsert, update, delete, truncate, overwrite)
-- **🛡️ Type safety**: Uses type hints and Data Validation
+- **🛡️ Type safety**: Full TypeScript support with comprehensive type definitions
 - **🧩 Modular design**: Clear layered architecture for easy extension and maintenance
 
 ## 📦 Install
 
-### Install from PyPI
+### Install from npm
 
 ```bash
-pip install holo-search-sdk
+npm install @anthropic/hologres-search-sdk
 ```
 
 ## 🚀 Get started
 
 ### Basic usage
 
-```python
-import holo_search_sdk as holo
+```typescript
+import { connect } from '@anthropic/hologres-search-sdk';
 
-# Connect to database
-client = holo.connect(
-    host="your-host",
-    port=80,
-    database="your-database",
-    access_key_id="your-access-key-id",
-    access_key_secret="your-access-key-secret",
-    schema="public"
-)
+// Connect to database
+const client = await connect({
+  host: 'your-host',
+  port: 80,
+  database: 'your-database',
+  accessKeyId: 'your-access-key-id',
+  accessKeySecret: 'your-access-key-secret',
+  schema: 'public'
+});
 
-# Establish connection
-client.connect()
+// Open table
+const table = await client.openTable('table_name');
 
-# Open table
-columns = {
-    "id": ("INTEGER", "PRIMARY KEY"),
-    "content": "TEXT",
-    "vector": "FLOAT4[]"
-}
-table = client.open_table("table_name")
+// Insert data
+const data = [
+  [1, 'Hello world', [0.1, 0.2, 0.3]],
+  [2, 'TypeScript SDK', [0.4, 0.5, 0.6]],
+  [3, 'Vector search', [0.7, 0.8, 0.9]]
+];
+await table.insertMulti(data, ['id', 'content', 'vector']);
 
-# Insert data
-data = [
-    [1, "Hello world", [0.1, 0.2, 0.3]],
-    [2, "Python SDK", [0.4, 0.5, 0.6]],
-    [3, "Vector search", [0.7, 0.8, 0.9]]
-]
-table.insert_multi(data, ["id", "content", "vector"])
+// Set vector index
+await table.setVectorIndex(
+  'vector',
+  'Cosine',
+  'rabitq',
+  64,  // maxDegree
+  400  // efConstruction
+);
 
-# Set vector index
-table.set_vector_index(
-    column="vector",
-    distance_method="Cosine",
-    base_quantization_type="rabitq",
-    max_degree=64,
-    ef_construction=400
-)
+// Vector search
+const queryVector = [0.1, 0.2, 0.3];
+// Limit results
+const results = await table.searchVector(queryVector, 'vector', undefined, 'Cosine')
+  .limit(10)
+  .fetchall();
+// Set minimum distance
+const filteredResults = await table.searchVector(queryVector, 'vector', undefined, 'Cosine')
+  .minDistance(0.5)
+  .fetchall();
 
-# Vector search
-query_vector = [0.1, 0.2, 0.3]
-# Limit results
-results = table.search_vector(query_vector, "vector").limit(10).fetchall()
-# Set minimum distance
-results = table.search_vector(query_vector, "vector").min_distance(0.5).fetchall()
-
-# Close connection
-client.disconnect()
+// Close connection
+await client.disconnect();
 ```
 
-### Use context manager
+### Use try/finally for cleanup
 
-```python
-import holo_search_sdk as holo
+```typescript
+import { connect } from '@anthropic/hologres-search-sdk';
 
-with holo.connect(
-    host="your-host",
-    port=80,
-    database="your-database",
-    access_key_id="your-access-key-id",
-    access_key_secret="your-access-key-secret"
-) as client:
-    client.connect()
-    
-# Execute database operations
-    table = client.open_table("table_name")
-    results = table.search_vector([0.1, 0.2, 0.3], "vector_column").fetchall()
-    
-# Connection will close automatically
+const client = await connect({
+  host: 'your-host',
+  port: 80,
+  database: 'your-database',
+  accessKeyId: 'your-access-key-id',
+  accessKeySecret: 'your-access-key-secret'
+});
+
+try {
+  // Execute database operations
+  const table = await client.openTable('table_name');
+  const results = await table.searchVector([0.1, 0.2, 0.3], 'vector_column', undefined, 'Cosine')
+    .fetchall();
+} finally {
+  // Connection will close
+  await client.disconnect();
+}
+```
+
+### Use await using (ES2022+)
+
+```typescript
+import { connect } from '@anthropic/hologres-search-sdk';
+
+// Connection will close automatically when out of scope
+await using client = await connect({
+  host: 'your-host',
+  port: 80,
+  database: 'your-database',
+  accessKeyId: 'your-access-key-id',
+  accessKeySecret: 'your-access-key-secret'
+});
+
+const table = await client.openTable('table_name');
+const results = await table.searchVector([0.1, 0.2, 0.3], 'vector_column', undefined, 'Cosine')
+  .fetchall();
 ```
 
 ## 📚 Detailed document
@@ -103,453 +121,451 @@ with holo.connect(
 
 The client is the primary API for interacting with the database:
 
-```python
-from holo_search_sdk import connect
+```typescript
+import { connect } from '@anthropic/hologres-search-sdk';
 
-# Create client
-client = connect(
-    host="localhost",
-    port=80,
-    database="test_db",
-    access_key_id="your_key",
-    access_key_secret="your_secret"
-)
+// Create and connect client
+const client = await connect({
+  host: 'localhost',
+  port: 80,
+  database: 'test_db',
+  accessKeyId: 'your_key',
+  accessKeySecret: 'your_secret'
+});
 
-# Establish connection
-client.connect()
+// Execute SQL
+const result = await client.execute('SELECT COUNT(*) FROM users', true);
 
-# Execute SQL
-result = client.execute("SELECT COUNT(*) FROM users", fetch_result=True)
-
-# Table operations
-table = client.open_table("table_name")
+// Table operations
+const table = await client.openTable('table_name');
 ```
 
 #### 2. Table Operations
 
 Table is the basic unit of data storage and search:
 
-```python
-# Open existing table
-table = client.open_table("table_name")
+```typescript
+// Open existing table
+const table = await client.openTable('table_name');
 
-# Check if table exists
-exists = client.check_table_exist("table_name")
+// Check if table exists
+const exists = await client.checkTableExist('table_name');
 
-# Delete
-client.drop_table("table_name")
+// Delete
+await client.dropTable('table_name');
 ```
 
 #### 3. Data insert
 
 Supports single and batch data inserts:
 
-```python
-# Insert single record
-table.insert_one(
-[1, "title", "Content", [0.1, 0.2, 0.3]],
-    ["id", "title", "content", "vector"]
-)
+```typescript
+// Insert single record
+await table.insertOne(
+  [1, 'title', 'Content', [0.1, 0.2, 0.3]],
+  ['id', 'title', 'content', 'vector']
+);
 
-# Bulk insert
-data = [
-[1, "document1", "Content1", [0.1, 0.2, 0.3]],
-[2, "document2", "Content2", [0.4, 0.5, 0.6]],
-[3, "document3", "Content3", [0.7, 0.8, 0.9]]
-]
-table.insert_multi(data, ["id", "title", "content", "vector"])
+// Bulk insert
+const data = [
+  [1, 'document1', 'Content1', [0.1, 0.2, 0.3]],
+  [2, 'document2', 'Content2', [0.4, 0.5, 0.6]],
+  [3, 'document3', 'Content3', [0.7, 0.8, 0.9]]
+];
+await table.insertMulti(data, ['id', 'title', 'content', 'vector']);
 ```
 
 #### 4. CRUD operations
 
 Supports full create, read, update, and delete operations:
 
-```python
-# Upsert (insert or update)
-# Single upsert
-table.upsert_one(
-    index_column="id",
-    values=[1, "updated content", [0.1, 0.2, 0.3]],
-    column_names=["id", "content", "vector"],
-    update=True  # Perform update on conflict
-)
+```typescript
+// Upsert (insert or update)
+// Single upsert
+await table.upsertOne(
+  'id',  // indexColumn
+  [1, 'updated content', [0.1, 0.2, 0.3]],  // values
+  ['id', 'content', 'vector'],  // columnNames
+  true  // update: Perform update on conflict
+);
 
-# Batch upsert
-table.upsert_multi(
-    index_column="id",
-    values=[
-        [1, "content1", [0.1, 0.2, 0.3]],
-        [2, "content2", [0.4, 0.5, 0.6]]
-    ],
-    column_names=["id", "content", "vector"],
-    update=True,
-    update_columns=["content", "vector"]  # Columns to update on conflict
-)
+// Batch upsert
+await table.upsertMulti(
+  'id',  // indexColumn
+  [
+    [1, 'content1', [0.1, 0.2, 0.3]],
+    [2, 'content2', [0.4, 0.5, 0.6]]
+  ],
+  ['id', 'content', 'vector'],  // columnNames
+  true,  // update
+  ['content', 'vector']  // updateColumns: Columns to update on conflict
+);
 
-# Update
-table.update(
-    columns=["content", "updated_at"],
-    values=["new content", "2026-01-22"],
-    condition="id = 1"
-)
+// Update
+await table.update(
+  ['content', 'updated_at'],  // columns
+  ['new content', '2026-01-22'],  // values
+  undefined,  // tableAlias
+  undefined,  // fromTable
+  undefined,  // fromAlias
+  'id = 1'  // condition
+);
 
-# Update with table alias and FROM clause
-table.update(
-    columns=["status"],
-    values=["active"],
-    table_alias="t1",
-    from_table="other_table",
-    from_alias="t2",
-    condition="t1.id = t2.ref_id AND t2.flag = true"
-)
+// Update with table alias and FROM clause
+await table.update(
+  ['status'],  // columns
+  ['active'],  // values
+  't1',  // tableAlias
+  'other_table',  // fromTable
+  't2',  // fromAlias
+  't1.id = t2.ref_id AND t2.flag = true'  // condition
+);
 
-# Delete
-table.delete("id > 100")  # Delete records matching the condition
+// Delete
+await table.delete('id > 100');  // Delete records matching the condition
 
-# Truncate
-table.truncate()  # Remove all data from the table while keeping the schema
+// Truncate
+await table.truncate();  // Remove all data from the table while keeping the schema
 
-# Overwrite - using values
-table.overwrite(
-    values=[
-        [1, "new data1", [0.1, 0.2, 0.3]],
-        [2, "new data2", [0.4, 0.5, 0.6]]
-    ]
-)
+// Overwrite - using values
+await table.overwrite([
+  [1, 'new data1', [0.1, 0.2, 0.3]],
+  [2, 'new data2', [0.4, 0.5, 0.6]]
+]);
 
-# Overwrite - using query results
-source_table = client.open_table("source_table")
-table.overwrite(
-    values_expression=source_table.select("*").where("active = true")
-)
+// Overwrite - using query results
+const sourceTable = await client.openTable('source_table');
+await table.overwrite(undefined, sourceTable.select('*').where('active = true'));
 
-# Drop table
-table.drop()
+// Drop table
+await table.drop();
 ```
 
 #### 5. Vector index
 
 Create efficient retrieval indexes for vector columns:
 
-```python
-# Set single vector index
-table.set_vector_index(
-    column="vector",
-distance_method="Cosine",  # Optional: "Euclidean", "InnerProduct", "Cosine"
-base_quantization_type="rabitq",  # Optional: "sq8", "sq8_uniform", "fp16", "fp32", "rabitq"
-    max_degree=64,
-    ef_construction=400,
-    use_reorder=True,
-    precise_quantization_type="fp32",
-max_total_size_to_merge_mb=4096,  # Maximum File Size of Data when merging on disk, in MB
-build_thread_count=16  # Number of threads used during index Build procedure
-)
+```typescript
+// Set single vector index
+await table.setVectorIndex(
+  'vector',  // column
+  'Cosine',  // distanceMethod: "Euclidean", "InnerProduct", "Cosine"
+  'rabitq',  // baseQuantizationType: "sq8", "sq8_uniform", "fp16", "fp32", "rabitq"
+  64,  // maxDegree
+  400,  // efConstruction
+  true,  // useReorder
+  'fp32',  // preciseQuantizationType
+  'block_memory_io',  // preciseIoType
+  4096,  // maxTotalSizeToMergeMb: Maximum File Size of Data when merging on disk, in MB
+  16  // buildThreadCount: Number of threads used during index Build procedure
+);
 
-# Set multiple vector indexes
-table.set_vector_indexes({
-    "content_vector": {
-        "distance_method": "Cosine",
-        "base_quantization_type": "rabitq",
-        "max_degree": 64,
-        "ef_construction": 400,
-        "use_reorder": True,
-        "precise_quantization_type": "fp32",
-        "max_total_size_to_merge_mb": 4096,
-        "build_thread_count": 16
-    },
-    "title_vector": {
-        "distance_method": "Euclidean",
-        "base_quantization_type": "rabitq",
-        "max_degree": 32,
-        "ef_construction": 200,
-        "use_reorder": True,
-        "precise_quantization_type": "fp32",
-        "max_total_size_to_merge_mb": 4096,
-        "build_thread_count": 16
-    }
-})
+// Set multiple vector indexes
+await table.setVectorIndexes({
+  content_vector: {
+    distanceMethod: 'Cosine',
+    baseQuantizationType: 'rabitq',
+    maxDegree: 64,
+    efConstruction: 400,
+    useReorder: true,
+    preciseQuantizationType: 'fp32',
+    maxTotalSizeToMergeMb: 4096,
+    buildThreadCount: 16
+  },
+  title_vector: {
+    distanceMethod: 'Euclidean',
+    baseQuantizationType: 'rabitq',
+    maxDegree: 32,
+    efConstruction: 200,
+    useReorder: true,
+    preciseQuantizationType: 'fp32',
+    maxTotalSizeToMergeMb: 4096,
+    buildThreadCount: 16
+  }
+});
 
-# Delete all vector indexes
-table.delete_vector_indexes()
+// Delete all vector indexes
+await table.deleteVectorIndexes();
 ```
 
 #### 6. Vector search
 
 Execute semantic similarity retrieval:
 
-```python
-# Basic vector search
-query_vector = [0.1, 0.2, 0.3]
-results = table.search_vector(
-    vector=query_vector,
-    column="vector",
-    distance_method="Cosine"
-).fetchall()
+```typescript
+// Basic vector search
+const queryVector = [0.1, 0.2, 0.3];
+const results = await table.searchVector(
+  queryVector,  // vector
+  'vector',  // column
+  undefined,  // outputName
+  'Cosine'  // distanceMethod
+).fetchall();
 
-# Retrieval with outputs alias
-results = table.search_vector(
-    vector=query_vector,
-    column="vector",
-    output_name="similarity_score",
-    distance_method="Cosine"
-).fetchall()
+// Retrieval with outputs alias
+const resultsWithAlias = await table.searchVector(
+  queryVector,  // vector
+  'vector',  // column
+  'similarity_score',  // outputName
+  'Cosine'  // distanceMethod
+).fetchall();
 ```
 
 #### 7. Data query
 
 Supports primary key-based term query:
 
-```python
-# Query single record by primary key
-result = table.get_by_key(
-    key_column="id",
-    key_value=1,
-return_columns=["id", "content", "vector"]  # Optional. If not specified, returns all columns
-).fetchone()
+```typescript
+// Query single record by primary key
+const result = await table.getByKey(
+  'id',  // keyColumn
+  1,  // keyValue
+  ['id', 'content', 'vector']  // returnColumns: Optional. If not specified, returns all columns
+).fetchone();
 
-# Batch query by primary key list
-results = table.get_multi_by_keys(
-    key_column="id", 
-    key_values=[1, 2, 3],
-return_columns=["id", "content"]  # Optional. If not specified, returns all columns
-).fetchall()
+// Batch query by primary key list
+const results = await table.getMultiByKeys(
+  'id',  // keyColumn
+  [1, 2, 3],  // keyValues
+  ['id', 'content']  // returnColumns: Optional. If not specified, returns all columns
+).fetchall();
 ```
 
 #### 8. Vector index management
 
 Query and manage vector index information:
 
-```python
-# Retrieve vector index information
-index_info = table.get_vector_index_info()
-if index_info:
-print("Current vector index configuration:", index_info)
-else:
-print("Vector index configuration not found")
+```typescript
+// Retrieve vector index information
+const indexInfo = await table.getVectorIndexInfo();
+if (indexInfo) {
+  console.log('Current vector index configuration:', indexInfo);
+} else {
+  console.log('Vector index configuration not found');
+}
 
-# Index information sample return format
-# {
-#     "vector_column": {
-#         "algorithm": "HGraph",
-#         "distance_method": "Cosine",
-#         "builder_params": {
-#             "max_degree": 64,
-#             "ef_construction": 400,
-#             "base_quantization_type": "rabitq",
-#             "use_reorder": true,
-#             "precise_quantization_type": "fp32",
-#             "precise_io_type": "block_memory_io",
-#             "max_total_size_to_merge_mb": 4096,
-#             "build_thread_count": 16
-#         }
-#     }
-# }
+// Index information sample return format
+// {
+//     "vector_column": {
+//         "algorithm": "HGraph",
+//         "distance_method": "Cosine",
+//         "builder_params": {
+//             "max_degree": 64,
+//             "ef_construction": 400,
+//             "base_quantization_type": "rabitq",
+//             "use_reorder": true,
+//             "precise_quantization_type": "fp32",
+//             "precise_io_type": "block_memory_io",
+//             "max_total_size_to_merge_mb": 4096,
+//             "build_thread_count": 16
+//         }
+//     }
+// }
 ```
 
 #### 9. Full-text index
 
 Create a full-text index for text columns:
 
-```python
-# Create a full-text index
-table.create_text_index(
-    index_name="ft_idx_content",
-    column="content",
-tokenizer="jieba"  # Optional: "jieba", "ik", "icu", "whitespace", "standard", "simple", "keyword", "ngram", "pinyin"
-)
+```typescript
+// Create a full-text index
+await table.createTextIndex(
+  'ft_idx_content',  // indexName
+  'content',  // column
+  'jieba'  // tokenizer: "jieba", "ik", "icu", "whitespace", "standard", "simple", "keyword", "ngram", "pinyin"
+);
 
-# Set full-text index (modify the tokenizer of an existing index)
-table.set_text_index(
-    index_name="ft_idx_content",
-    tokenizer="ik"
-)
+// Set full-text index (modify the tokenizer of an existing index)
+await table.setTextIndex(
+  'ft_idx_content',  // indexName
+  'ik'  // tokenizer
+);
 
-# Delete a full-text index
-table.drop_text_index(index_name="ft_idx_content")
+// Delete a full-text index
+await table.dropTextIndex('ft_idx_content');
 ```
 
 #### 10. Full-text retrieval
 
 Execute a full-text retrieval query:
 
-```python
-# Basic full-text retrieval
-results = table.search_text(
-    column="content",
-    expression="machine learning",
-    return_all_columns=True
-).fetchall()
+```typescript
+// Basic full-text retrieval
+const results = await table.searchText(
+  'content',  // column
+  'machine learning',  // expression
+  0,  // minThreshold
+  true,  // returnScore
+  true  // returnAllColumns
+).fetchall();
 
-# Full-text retrieval with scores returned
-results = table.search_text(
-    column="content",
-    expression="deep learning",
-    return_score=True,
-    return_score_name="relevance_score"
-).select(["id", "title", "content"]).fetchall()
+// Full-text retrieval with scores returned
+const resultsWithScore = await table.searchText(
+  'content',  // column
+  'deep learning',  // expression
+  0,  // minThreshold
+  true,  // returnScore
+  false,  // returnAllColumns
+  'relevance_score'  // returnScoreName
+).select(['id', 'title', 'content']).fetchall();
 
-# Use different retrieval patterns
-# Keyword pattern (default)
-results = table.search_text(
-    column="content",
-    expression="python programming",
-    mode="match",
-operator="AND"  # Require containing all keywords
-).fetchall()
+// Use different retrieval patterns
+// Keyword pattern (default)
+const matchResults = await table.searchText(
+  'content',  // column
+  'python programming',  // expression
+  0,  // minThreshold
+  true,  // returnScore
+  false,  // returnAllColumns
+  'text_search',  // returnScoreName
+  'match',  // mode
+  'AND'  // operator: Require containing all keywords
+).fetchall();
 
-# Phrase pattern
-results = table.search_text(
-    column="content",
-    expression="machine learning",
-mode="phrase"  # Exact phrase match
-).fetchall()
+// Phrase pattern
+const phraseResults = await table.searchText(
+  'content',  // column
+  'machine learning',  // expression
+  0, true, false, 'text_search',
+  'phrase'  // mode: Exact phrase match
+).fetchall();
 
-# Natural language pattern
-results = table.search_text(
-    column="content",
-expression="+python -java",  # Must contain python, cannot contain java
-    mode="natural_language"
-).fetchall()
+// Natural language pattern
+const nlResults = await table.searchText(
+  'content',  // column
+  '+python -java',  // expression: Must contain python, cannot contain java
+  0, true, false, 'text_search',
+  'natural_language'  // mode
+).fetchall();
 
-# Term retrieval
-results = table.search_text(
-    column="content",
-    expression="python",
-mode="term" # Do not perform tokenization or other processing on the expression. Directly perform an exact match in the index
-).fetchall()
+// Term retrieval
+const termResults = await table.searchText(
+  'content',  // column
+  'python',  // expression
+  0, true, false, 'text_search',
+  'term'  // mode: Do not perform tokenization. Directly perform an exact match in the index
+).fetchall();
 ```
 
 #### 11. Advanced query build
 
 Use the query builder to perform complex queries:
 
-```python
-# Combine full-text search and filter conditions
-results = (
-    table.search_text(
-        column="content",
-        expression="artificial intelligence",
-        return_score=True,
-        return_score_name="score"
-    )
-    .where("publish_date > '2023-01-01'")
-    .order_by("score", "desc")
-    .limit(10)
-    .fetchall()
-)
+```typescript
+import { Filter, AndFilter, OrFilter, NotFilter } from '@anthropic/hologres-search-sdk';
 
-# Use filter expressions
-from holo_search_sdk import Filter, AndFilter, OrFilter, NotFilter
-
-results = (
-    table.select(["id", "title", "content"])
-    .where(
-        AndFilter(
-            Filter("category = 'technology'"),
-            Filter("views > 1000")
-        )
-    )
-    .order_by("views", "desc")
-    .fetchall()
+// Combine full-text search and filter conditions
+const results = await table.searchText(
+  'content',
+  'artificial intelligence',
+  0, true, false, 'score'
 )
+  .where("publish_date > '2023-01-01'")
+  .orderBy('score', 'desc')
+  .limit(10)
+  .fetchall();
 
-# Use OR filter expressions
-results = (
-    table.select(["id", "title", "content"])
-    .where(
-        Filter("category = 'technology'") | Filter("views > 1000")
+// Use filter expressions
+const filteredResults = await table.select(['id', 'title', 'content'])
+  .where(
+    AndFilter(
+      Filter("category = 'technology'"),
+      Filter('views > 1000')
     )
-    .order_by("views", "desc")
-    .fetchall()
-)
+  )
+  .orderBy('views', 'desc')
+  .fetchall();
 
-# Use the tokenization feature
-results = (
-    table.select(["id", "content"])
-    .select_tokenize(
-        column="content",
-        tokenizer="jieba",
-        output_name="tokens"
-    )
-    .limit(5)
-    .fetchall()
-)
+// Use OR filter expressions (method chaining instead of operator overloading)
+const orResults = await table.select(['id', 'title', 'content'])
+  .where(
+    Filter("category = 'technology'").or(Filter('views > 1000'))
+  )
+  .orderBy('views', 'desc')
+  .fetchall();
+
+// Use the tokenization feature
+const tokenizeResults = await table.select(['id', 'content'])
+  .selectTokenize(
+    'content',  // column
+    undefined,  // text
+    'tokens',  // outputName
+    'jieba'  // tokenizer
+  )
+  .limit(5)
+  .fetchall();
 ```
 
 #### 12. Table join query
 
 Support multi-table join queries:
 
-```python
-# Inner join
-table1 = client.open_table("articles", table_alias="a")
-table2 = client.open_table("authors", table_alias="b")
+```typescript
+// Inner join
+const table1 = await client.openTable('articles', 'a');
+const table2 = await client.openTable('authors', 'b');
 
-results = (
-    table1.select(["a.id", "a.title", "b.name"])
-    .inner_join(table2, "a.author_id = b.id")
-    .where("a.publish_date > '2023-01-01'")
-    .fetchall()
-)
+const joinResults = await table1.select(['a.id', 'a.title', 'b.name'])
+  .innerJoin('authors', 'a.author_id = b.id', 'b')
+  .where("a.publish_date > '2023-01-01'")
+  .fetchall();
 
-# Left join
-results = (
-    table1.select(["a.id", "a.title", "b.name"])
-    .left_join(table2, "a.author_id = b.id")
-    .fetchall()
-)
+// Left join
+const leftJoinResults = await table1.select(['a.id', 'a.title', 'b.name'])
+  .leftJoin('authors', 'a.author_id = b.id', 'b')
+  .fetchall();
 ```
 
 ### Configuration options
 
 #### Connection configuration
 
-```python
-from holo_search_sdk.types import ConnectionConfig
+```typescript
+import type { ConnectionConfig } from '@anthropic/hologres-search-sdk';
 
-config = ConnectionConfig(
-    host="your-host.com",
-    port=80,
-    database="production_db",
-    access_key_id="user...",
-    access_key_secret="secret...",
-schema="analytics"  # The default is "public"
-)
+const config: ConnectionConfig = {
+  host: 'your-host.com',
+  port: 80,
+  database: 'production_db',
+  accessKeyId: 'user...',
+  accessKeySecret: 'secret...',
+  schema: 'analytics'  // The default is "public"
+};
 ```
 
 #### Vector index configuration
 
-- **distance_method**: Distance computation method
-- `"Euclidean"`: Euclidean distance
-- `"InnerProduct"`: Inner product distance
-- `"Cosine"`: Cosine distance
+- **distanceMethod**: Distance computation method
+  - `"Euclidean"`: Euclidean distance
+  - `"InnerProduct"`: Inner product distance
+  - `"Cosine"`: Cosine distance
 
-- **base_quantization_type**: Base quantization type
+- **baseQuantizationType**: Base quantization type
   - `"sq8"`, `"sq8_uniform"`, `"fp16"`, `"fp32"`, `"rabitq"`
-- **max_degree**: The quantity of nearest neighbors that each vertex attempts to connect to during the graph build procedure (default: 64)
-- **ef_construction**: Retrieval depth control during the graph build procedure (default: 400)
-- **use_reorder**: Specifies whether to use the HGraph high-precision index (default: False)
-- **precise_quantization_type**: Precise quantization type (default: "fp32")
-- **precise_io_type**: Precise IO type (default: "block_memory_io")
-- **max_total_size_to_merge_mb**: The maximum file size of data during disk merge, in MB (default: 4096)
-- **build_thread_count**: The number of threads used during the index build procedure (default: 16)
+- **maxDegree**: The quantity of nearest neighbors that each vertex attempts to connect to during the graph build procedure (default: 64)
+- **efConstruction**: Retrieval depth control during the graph build procedure (default: 400)
+- **useReorder**: Specifies whether to use the HGraph high-precision index (default: false)
+- **preciseQuantizationType**: Precise quantization type (default: "fp32")
+- **preciseIOType**: Precise IO type (default: "block_memory_io")
+- **maxTotalSizeToMergeMb**: The maximum file size of data during disk merge, in MB (default: 4096)
+- **buildThreadCount**: The number of threads used during the index build procedure (default: 16)
 
 #### Full-text search configuration
 
 - **tokenizer**: Tokenizer type
 - **mode**: Full-text search mode
-- `match`: Keyword match. Default.
-- `phrase`: Phrase search
-- `natural_language`: Natural language search
-- `term`: Term search
+  - `match`: Keyword match. Default.
+  - `phrase`: Phrase search
+  - `natural_language`: Natural language search
+  - `term`: Term search
 - **operator**: Keyword search operator (Applicable only to match mode. Default: "OR")
 - **Token filter**:
-- `lowercase`: Converts uppercase letters in tokens to lowercase.
-- `stop`: Removes stop word tokens.
-- `stemmer`: Converts tokens to their corresponding stems based on the syntax rules of the corresponding language.
-- `length`: Removes tokens that exceed the specified length.
-- `removepunct`: Removes tokens that contain only punctuation characters.
-- `pinyin`: Pinyin token filter
+  - `lowercase`: Converts uppercase letters in tokens to lowercase.
+  - `stop`: Removes stop word tokens.
+  - `stemmer`: Converts tokens to their corresponding stems based on the syntax rules of the corresponding language.
+  - `length`: Removes tokens that exceed the specified length.
+  - `removepunct`: Removes tokens that contain only punctuation characters.
+  - `pinyin`: Pinyin token filter
 
 ## 🔧 API Reference
 
@@ -558,67 +574,68 @@ schema="analytics"  # The default is "public"
 - **`Client`**: Database client. It manages connections and table operations.
 - **`HoloTable`**: Table operation API. It supports data insertion, vector search, and full-text search.
 - **`QueryBuilder`**: Query builder. It supports chain invocation to build complex queries.
-- **`ConnectionConfig`**: Connection configuration data class.
+- **`ConnectionConfig`**: Connection configuration interface.
 
 ### Filter classes
 
-- **`Filter`**: Basic filter expression.
-- **`AndFilter`**: AND logic filter.
-- **`OrFilter`**: OR logic filter.
-- **`NotFilter`**: NOT logic filter.
-- **`TextSearchFilter`**: Full-text search filter.
+- **`Filter`**: Basic filter expression factory function.
+- **`FilterExpression`**: Filter expression class with `.and()`, `.or()`, `.not()` methods.
+- **`AndFilter`**: AND logic filter factory function.
+- **`OrFilter`**: OR logic filter factory function.
+- **`NotFilter`**: NOT logic filter factory function.
+- **`TextSearchFilter`**: Full-text search filter factory function.
 
 ### Main functions
 
 **Connection and Table Management:**
-- **`connect()`**: Creates a database client connection.
-- **`open_table()`**: Opens an existing table.
-- **`check_table_exist()`**: Checks whether a table exists.
-- **`drop_table()`**: Deletes a table.
+- **`connect()`**: Creates and connects a database client.
+- **`openTable()`**: Opens an existing table.
+- **`checkTableExist()`**: Checks whether a table exists.
+- **`dropTable()`**: Deletes a table.
 
 **Data operation:**
-- **`insert_one()`**: Inserts a single record.
-- **`insert_multi()`**: Bulk inserts records.
-- **`upsert_one()`**: Inserts or updates a single record (ON CONFLICT).
-- **`upsert_multi()`**: Bulk inserts or updates records.
+- **`insertOne()`**: Inserts a single record.
+- **`insertMulti()`**: Bulk inserts records.
+- **`upsertOne()`**: Inserts or updates a single record (ON CONFLICT).
+- **`upsertMulti()`**: Bulk inserts or updates records.
 - **`update()`**: Updates records that match the given condition.
 - **`delete()`**: Deletes records that match the given condition.
 - **`truncate()`**: Removes all data from the table.
 - **`overwrite()`**: Overwrites all data in the table.
 - **`drop()`**: Drops the table.
-- **`get_by_key()`**: Queries a single record based on the primary key.
-- **`get_multi_by_keys()`**: Batch queries based on a primary key list.
+- **`getByKey()`**: Queries a single record based on the primary key.
+- **`getMultiByKeys()`**: Batch queries based on a primary key list.
 
 **Vector search:**
-- **`set_vector_index()`**: Sets a single vector index.
-- **`set_vector_indexes()`**: Sets multiple vector indexes.
-- **`delete_vector_indexes()`**: Deletes all vector indexes.
-- **`get_vector_index_info()`**: Retrieves vector index information.
-- **`search_vector()`**: Executes vector search.
+- **`setVectorIndex()`**: Sets a single vector index.
+- **`setVectorIndexes()`**: Sets multiple vector indexes.
+- **`deleteVectorIndexes()`**: Deletes all vector indexes.
+- **`getVectorIndexInfo()`**: Retrieves vector index information.
+- **`searchVector()`**: Executes vector search.
 
 **Full-text search:**
-- **`create_text_index()`**: Creates a full-text index.
-- **`set_text_index()`**: Modifies a full-text index.
-- **`drop_text_index()`**: Deletes a full-text index.
-- **`get_index_properties()`**: Retrieves index properties.
-- **`search_text()`**: Executes full-text search.
+- **`createTextIndex()`**: Creates a full-text index.
+- **`setTextIndex()`**: Modifies a full-text index.
+- **`dropTextIndex()`**: Deletes a full-text index.
+- **`getIndexProperties()`**: Retrieves index properties.
+- **`searchText()`**: Executes full-text search.
 
 **Query building:**
 - **`select()`**: Selects the columns to return
 - **`where()`**: Adds filter conditions
-- **`and_where()`**: Adds AND filter conditions
-- **`or_where()`**: Adds OR filter conditions
-- **`order_by()`**: Sorts the results
-- **`group_by()`**: Groups the results
+- **`andWhere()`**: Adds AND filter conditions
+- **`orWhere()`**: Adds OR filter conditions
+- **`orderBy()`**: Sorts the results
+- **`groupBy()`**: Groups the results
 - **`limit()`**: Limits the quantity of results
 - **`offset()`**: Skips the specified quantity of results
 - **`join()`**: Table join
-- **`inner_join()`**: Inner join
-- **`left_join()`**: Left join
-- **`right_join()`**: Right join
-- **`select_tokenize()`**: Displays tokenization effects
-- **`select_text_search()`**: Performs full-text search in SELECT
-- **`where_text_search()`**: Performs full-text search filtering in WHERE
+- **`innerJoin()`**: Inner join
+- **`leftJoin()`**: Left join
+- **`rightJoin()`**: Right join
+- **`selectTokenize()`**: Displays tokenization effects
+- **`selectTextSearch()`**: Performs full-text search in SELECT
+- **`whereTextSearch()`**: Performs full-text search filtering in WHERE
 
 ### Exception classes
 
@@ -628,9 +645,38 @@ schema="analytics"  # The default is "public"
 - **`SqlError`**: SQL generation errors
 - **`TableError`**: Table operation errors
 
+## 🛠️ Development
+
+### Requirements
+
+- Node.js 18+
+- TypeScript 5+
+
+### Setup
+
+```bash
+npm install
+```
+
+### Commands
+
+```bash
+# Build the SDK
+npm run build
+
+# Run tests
+npm test
+
+# Lint code
+npm run lint
+
+# Format code
+npm run format
+```
+
 ## 📄 License
 
-This project uses the MIT License - View the [LICENSE](LICENSE) file for details.
+This project uses the Apache-2.0 License - View the [LICENSE](LICENSE) file for details.
 
 ---
 

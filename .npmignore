@@ -1,0 +1,13 @@
+src/
+tests/
+examples/
+.eslintrc.cjs
+.prettierrc
+tsconfig.json
+tsup.config.ts
+vitest.config.ts
+.gitignore
+*.py
+__pycache__/
+*.pyc
+holo_search_sdk/
