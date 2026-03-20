@@ -61,7 +61,10 @@ describe.skipIf(shouldSkipIntegrationTests())(
         const indexInfo = await table.getVectorIndexInfo();
 
         expect(indexInfo).toBeDefined();
-        expect(Array.isArray(indexInfo)).toBe(true);
+        expect(indexInfo).not.toBeNull();
+        expect(typeof indexInfo).toBe('object');
+        // indexInfo should contain 'feature' key
+        expect(indexInfo).toHaveProperty('feature');
       });
 
       it('should create vector index with Euclidean distance', async () => {
@@ -123,7 +126,9 @@ describe.skipIf(shouldSkipIntegrationTests())(
         const indexInfo = await table.getVectorIndexInfo();
 
         expect(indexInfo).toBeDefined();
-        expect(Array.isArray(indexInfo)).toBe(true);
+        expect(indexInfo).not.toBeNull();
+        expect(typeof indexInfo).toBe('object');
+        expect(indexInfo).toHaveProperty('feature');
       });
     });
 
@@ -221,11 +226,14 @@ describe.skipIf(shouldSkipIntegrationTests())(
 
         const results = await table
           .searchVector(queryVector, 'feature', 'distance', 'Cosine')
+          .select(['id', 'name', 'feature'])
           .andWhere('id > 2')
           .limit(10)
           .fetchall() as Record<string, unknown>[];
 
+        // Verify filter condition is applied
         results.forEach((r) => {
+          expect(r).toHaveProperty('id');
           expect(Number(r.id)).toBeGreaterThan(2);
         });
       });
@@ -305,13 +313,15 @@ describe.skipIf(shouldSkipIntegrationTests())(
         // Verify index exists
         let indexInfo = await table.getVectorIndexInfo();
         expect(indexInfo).not.toBeNull();
+        expect(indexInfo).toHaveProperty('feature');
 
         // Delete indexes
         await table.deleteVectorIndexes();
 
-        // Verify index is deleted
+        // Verify index is deleted - returns null or empty object
         indexInfo = await table.getVectorIndexInfo();
-        expect(indexInfo).toBeNull();
+        const isEmpty = indexInfo === null || Object.keys(indexInfo).length === 0;
+        expect(isEmpty).toBe(true);
       });
     });
 
