@@ -1,5 +1,5 @@
 {
-  "name": "@anthropic/hologres-search-sdk",
+  "name": "hologres-search-sdk",
   "version": "0.4.1",
   "description": "Hologres Search SDK for Node.js - Vector search and full-text search",
   "main": "./dist/index.js",

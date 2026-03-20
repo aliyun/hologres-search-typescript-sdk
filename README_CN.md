@@ -665,15 +665,68 @@ npm install
 # 构建 SDK
 npm run build
 
-# 运行测试
-npm test
-
 # 代码检查
 npm run lint
 
 # 代码格式化
 npm run format
 ```
+
+### 运行测试
+
+#### 单元测试
+
+单元测试无需数据库连接，用于测试各个独立组件：
+
+```bash
+# 运行单元测试
+npm test
+
+# 监听模式运行单元测试
+npm run test:watch
+
+# 运行单元测试并生成覆盖率报告
+npm run test:coverage
+```
+
+#### 集成测试
+
+集成测试需要连接真实的 Hologres 数据库。请配置以下环境变量：
+
+```bash
+# 必需的环境变量
+export HOLO_HOST="your-hologres-host"
+export HOLO_DATABASE="your-database"
+export HOLO_ACCESS_KEY_ID="your-access-key-id"
+export HOLO_ACCESS_KEY_SECRET="your-access-key-secret"
+
+# 可选的环境变量
+export HOLO_PORT="80"          # 默认值: 80
+export HOLO_SCHEMA="public"    # 默认值: public
+```
+
+或者在项目根目录创建 `.env` 文件：
+
+```bash
+HOLO_HOST=your-hologres-host
+HOLO_DATABASE=your-database
+HOLO_ACCESS_KEY_ID=your-access-key-id
+HOLO_ACCESS_KEY_SECRET="your-access-key-secret"  # 如果密码包含 # 等特殊字符，需要用引号包裹
+HOLO_PORT=80
+HOLO_SCHEMA=public
+```
+
+运行集成测试：
+
+```bash
+# 运行集成测试
+npm run test:integration
+
+# 监听模式运行集成测试
+npm run test:integration:watch
+```
+
+> **注意**：如果未配置必需的环境变量，集成测试会自动跳过。
 
 ## 📄 许可证
 

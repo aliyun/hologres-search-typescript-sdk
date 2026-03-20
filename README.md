@@ -664,15 +664,68 @@ npm install
 # Build the SDK
 npm run build
 
-# Run tests
-npm test
-
 # Lint code
 npm run lint
 
 # Format code
 npm run format
 ```
+
+### Running Tests
+
+#### Unit Tests
+
+Unit tests run without a database connection and test individual components:
+
+```bash
+# Run unit tests
+npm test
+
+# Run unit tests in watch mode
+npm run test:watch
+
+# Run unit tests with coverage report
+npm run test:coverage
+```
+
+#### Integration Tests
+
+Integration tests require a real Hologres database connection. Configure the following environment variables:
+
+```bash
+# Required environment variables
+export HOLO_HOST="your-hologres-host"
+export HOLO_DATABASE="your-database"
+export HOLO_ACCESS_KEY_ID="your-access-key-id"
+export HOLO_ACCESS_KEY_SECRET="your-access-key-secret"
+
+# Optional environment variables
+export HOLO_PORT="80"          # Default: 80
+export HOLO_SCHEMA="public"    # Default: public
+```
+
+Alternatively, create a `.env` file in the project root:
+
+```bash
+HOLO_HOST=your-hologres-host
+HOLO_DATABASE=your-database
+HOLO_ACCESS_KEY_ID=your-access-key-id
+HOLO_ACCESS_KEY_SECRET="your-access-key-secret"  # Use quotes if password contains special characters like #
+HOLO_PORT=80
+HOLO_SCHEMA=public
+```
+
+Run integration tests:
+
+```bash
+# Run integration tests
+npm run test:integration
+
+# Run integration tests in watch mode
+npm run test:integration:watch
+```
+
+> **Note**: Integration tests are automatically skipped if the required environment variables are not configured.
 
 ## 📄 License
 
