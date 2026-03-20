@@ -287,7 +287,7 @@ describe.skipIf(shouldSkipIntegrationTests())(
         const results = await table
           .setTableAlias('u')
           .select(['u.name', 'o.product', 'o.amount'])
-          .join(ordersTableName, 'o', 'u.id = o.user_id')
+          .join(ordersTableName, 'u.id = o.user_id', 'o')  // table, condition, alias
           .orderBy('u.id', 'asc')
           .fetchall() as Record<string, unknown>[];
 
@@ -300,7 +300,7 @@ describe.skipIf(shouldSkipIntegrationTests())(
         const results = await table
           .setTableAlias('u')
           .select(['u.name', 'o.product'])
-          .leftJoin(ordersTableName, 'o', 'u.id = o.user_id')
+          .leftJoin(ordersTableName, 'u.id = o.user_id', 'o')  // table, condition, alias
           .orderBy('u.id', 'asc')
           .fetchall() as Record<string, unknown>[];
 
@@ -312,7 +312,7 @@ describe.skipIf(shouldSkipIntegrationTests())(
         const results = await table
           .setTableAlias('u')
           .select(['u.name', 'SUM(o.amount) as total_spent'])
-          .join(ordersTableName, 'o', 'u.id = o.user_id')
+          .join(ordersTableName, 'u.id = o.user_id', 'o')  // table, condition, alias
           .groupBy('u.name')
           .fetchall() as Record<string, unknown>[];
 
