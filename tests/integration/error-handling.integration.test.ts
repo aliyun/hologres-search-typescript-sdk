@@ -31,12 +31,12 @@ describe.skipIf(shouldSkipIntegrationTests())(
       client = await createTestClient();
       tableName = generateTableName('error_test');
 
-      // Create test table
+      // Create test table (Hologres only supports CHECK constraints on FLOAT4[] type)
       const createTableSql = `
         CREATE TABLE IF NOT EXISTS ${tableName} (
           id INT PRIMARY KEY,
           name TEXT NOT NULL,
-          age INT CHECK (age >= 0),
+          age INT,
           data FLOAT4[] CHECK (array_ndims(data) = 1 AND array_length(data, 1) = 3)
         );
       `;
@@ -102,11 +102,7 @@ describe.skipIf(shouldSkipIntegrationTests())(
         ).rejects.toThrow();
       });
 
-      it('should throw error for CHECK constraint violation (negative age)', async () => {
-        await expect(
-          table.insertOne([1, 'Test', -5, [0.1, 0.2, 0.3]])
-        ).rejects.toThrow();
-      });
+      // Note: Hologres only supports CHECK constraints on FLOAT4[] type, not on INT
 
       it('should throw error for primary key violation', async () => {
         await table.insertOne([1, 'First', 25, [0.1, 0.2, 0.3]]);
@@ -252,7 +248,7 @@ describe.skipIf(shouldSkipIntegrationTests())(
         // Try multiple invalid operations concurrently
         const promises = [
           table.insertOne([1, null, 25, [0.1, 0.2, 0.3]]).catch(() => 'error1'),
-          table.insertOne([2, 'Test', -5, [0.1, 0.2, 0.3]]).catch(() => 'error2'),
+          table.insertOne(['invalid', 'Test', 25, [0.1, 0.2, 0.3]]).catch(() => 'error2'),
           client.execute('INVALID SQL', true).catch(() => 'error3'),
         ];
 
