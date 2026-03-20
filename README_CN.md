@@ -1,4 +1,4 @@
-# Holo Search SDK
+# Hologres Search SDK
 
 一个用于Hologres数据检索操作的 TypeScript SDK，支持向量检索和全文检索功能。
 
@@ -15,7 +15,7 @@
 ### 从 npm 安装
 
 ```bash
-npm install @anthropic/hologres-search-sdk
+npm install hologres-search-sdk
 ```
 
 ## 🚀 快速开始
@@ -23,7 +23,7 @@ npm install @anthropic/hologres-search-sdk
 ### 基本使用
 
 ```typescript
-import { connect } from '@anthropic/hologres-search-sdk';
+import { connect } from 'hologres-search-sdk';
 
 // 连接到数据库
 const client = await connect({
@@ -73,7 +73,7 @@ await client.disconnect();
 ### 使用 try/finally 进行清理
 
 ```typescript
-import { connect } from '@anthropic/hologres-search-sdk';
+import { connect } from 'hologres-search-sdk';
 
 const client = await connect({
   host: 'your-host',
@@ -97,7 +97,7 @@ try {
 ### 使用 await using (ES2022+)
 
 ```typescript
-import { connect } from '@anthropic/hologres-search-sdk';
+import { connect } from 'hologres-search-sdk';
 
 // 超出作用域时连接会自动关闭
 await using client = await connect({
@@ -122,7 +122,7 @@ const results = await table.searchVector([0.1, 0.2, 0.3], 'vector_column', undef
 客户端是与数据库交互的主要接口：
 
 ```typescript
-import { connect } from '@anthropic/hologres-search-sdk';
+import { connect } from 'hologres-search-sdk';
 
 // 创建并连接客户端
 const client = await connect({
@@ -453,7 +453,7 @@ const termResults = await table.searchText(
 使用查询构建器进行复杂查询：
 
 ```typescript
-import { Filter, AndFilter, OrFilter, NotFilter } from '@anthropic/hologres-search-sdk';
+import { Filter, AndFilter, OrFilter, NotFilter } from 'hologres-search-sdk';
 
 // 组合全文检索和过滤条件
 const results = await table.searchText(
@@ -602,7 +602,7 @@ const count = await tableQuery
 #### 连接配置
 
 ```typescript
-import type { ConnectionConfig } from '@anthropic/hologres-search-sdk';
+import type { ConnectionConfig } from 'hologres-search-sdk';
 
 const config: ConnectionConfig = {
   host: 'your-host.com',
@@ -912,7 +912,7 @@ npm run test:integration:watch
    # 公开发布
    npm publish --access public
 
-   # 作用域包发布（如 @anthropic/hologres-search-sdk）
+   # 公开发布
    npm publish --access public
    ```
 

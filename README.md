@@ -1,4 +1,4 @@
-# Holo Search SDK
+# Hologres Search SDK
 
 A TypeScript SDK for Hologres data retrieval operations, supporting vector search and full-text indexing.
 
@@ -15,7 +15,7 @@ A TypeScript SDK for Hologres data retrieval operations, supporting vector searc
 ### Install from npm
 
 ```bash
-npm install @anthropic/hologres-search-sdk
+npm install hologres-search-sdk
 ```
 
 ## 🚀 Get started
@@ -23,7 +23,7 @@ npm install @anthropic/hologres-search-sdk
 ### Basic usage
 
 ```typescript
-import { connect } from '@anthropic/hologres-search-sdk';
+import { connect } from 'hologres-search-sdk';
 
 // Connect to database
 const client = await connect({
@@ -73,7 +73,7 @@ await client.disconnect();
 ### Use try/finally for cleanup
 
 ```typescript
-import { connect } from '@anthropic/hologres-search-sdk';
+import { connect } from 'hologres-search-sdk';
 
 const client = await connect({
   host: 'your-host',
@@ -97,7 +97,7 @@ try {
 ### Use await using (ES2022+)
 
 ```typescript
-import { connect } from '@anthropic/hologres-search-sdk';
+import { connect } from 'hologres-search-sdk';
 
 // Connection will close automatically when out of scope
 await using client = await connect({
@@ -122,7 +122,7 @@ const results = await table.searchVector([0.1, 0.2, 0.3], 'vector_column', undef
 The client is the primary API for interacting with the database:
 
 ```typescript
-import { connect } from '@anthropic/hologres-search-sdk';
+import { connect } from 'hologres-search-sdk';
 
 // Create and connect client
 const client = await connect({
@@ -452,7 +452,7 @@ const termResults = await table.searchText(
 Use the query builder to perform complex queries:
 
 ```typescript
-import { Filter, AndFilter, OrFilter, NotFilter } from '@anthropic/hologres-search-sdk';
+import { Filter, AndFilter, OrFilter, NotFilter } from 'hologres-search-sdk';
 
 // Combine full-text search and filter conditions
 const results = await table.searchText(
@@ -601,7 +601,7 @@ const count = await tableQuery
 #### Connection configuration
 
 ```typescript
-import type { ConnectionConfig } from '@anthropic/hologres-search-sdk';
+import type { ConnectionConfig } from 'hologres-search-sdk';
 
 const config: ConnectionConfig = {
   host: 'your-host.com',
@@ -911,7 +911,7 @@ Before publishing, ensure you have:
    # For public packages
    npm publish --access public
 
-   # For scoped packages (@anthropic/hologres-search-sdk)
+   # For public packages
    npm publish --access public
    ```
 
