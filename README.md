@@ -476,12 +476,27 @@ const filteredResults = await table.select(['id', 'title', 'content'])
   .orderBy('views', 'desc')
   .fetchall();
 
-// Use OR filter expressions (method chaining instead of operator overloading)
+// Use OR filter expressions (method chaining)
 const orResults = await table.select(['id', 'title', 'content'])
   .where(
     Filter("category = 'technology'").or(Filter('views > 1000'))
   )
   .orderBy('views', 'desc')
+  .fetchall();
+
+// Use NOT filter
+const notDeleted = await table.select(['id', 'title', 'content'])
+  .where(Filter("deleted = true").not())
+  .fetchall();
+
+// Use TextSearchFilter for text search in WHERE clause
+const textFilterResults = await table.select(['id', 'content'])
+  .where(TextSearchFilter('content', 'machine learning', 0.5, {
+    mode: 'match',
+    operator: 'AND',
+    tokenizer: 'jieba'
+  }))
+  .limit(10)
   .fetchall();
 
 // Use the tokenization feature
@@ -516,6 +531,71 @@ const leftJoinResults = await table1.select(['a.id', 'a.title', 'b.name'])
   .fetchall();
 ```
 
+#### 13. GUC Configuration
+
+Manage Global User Configuration (GUC) settings:
+
+```typescript
+// Set a GUC parameter
+await client.setGuc('hg_experimental_enable_vector_disk_mode', 'on');
+
+// Set a GUC parameter at database level
+await client.setGuc('hg_experimental_enable_vector_disk_mode', 'on', true);
+
+// Set GUC to "on"
+await client.setGucOn('hg_experimental_enable_vector_disk_mode');
+
+// Set GUC to "off"
+await client.setGucOff('hg_experimental_enable_vector_disk_mode');
+
+// Show current GUC value
+const value = await client.showGuc('hg_experimental_enable_vector_disk_mode');
+console.log('GUC value:', value);
+```
+
+#### 14. Table Metadata
+
+Query table schema and column information:
+
+```typescript
+// Get all column names
+const columns = await table.getColumnNames();
+console.log('Columns:', columns);
+
+// Get primary key columns
+const primaryKeys = await table.getPrimaryKeys();
+console.log('Primary keys:', primaryKeys);
+
+// Get full table schema
+const schema = await table.getTableSchema();
+console.log('Table schema:', schema);
+
+// Vacuum the table
+await table.vacuum();
+```
+
+#### 15. Query Builder
+
+Build custom queries using the query builder:
+
+```typescript
+// Build a query from client
+const query = client.buildQuery('my_table', 't');
+const results = await query
+  .select(['t.id', 't.name'])
+  .where("t.status = 'active'")
+  .orderBy('t.created_at', 'desc')
+  .limit(10)
+  .fetchall();
+
+// Build a query from table
+const tableQuery = table.buildQuery();
+const count = await tableQuery
+  .select(['COUNT(*) as total'])
+  .where('created_at > NOW() - INTERVAL \'7 days\'')
+  .fetchone();
+```
+
 ### Configuration options
 
 #### Connection configuration
@@ -529,7 +609,8 @@ const config: ConnectionConfig = {
   database: 'production_db',
   accessKeyId: 'user...',
   accessKeySecret: 'secret...',
-  schema: 'analytics'  // The default is "public"
+  schema: 'analytics',     // The default is "public"
+  autocommit: false        // Whether to enable autocommit mode (default: false)
 };
 ```
 
@@ -575,15 +656,18 @@ const config: ConnectionConfig = {
 - **`HoloTable`**: Table operation API. It supports data insertion, vector search, and full-text search.
 - **`QueryBuilder`**: Query builder. It supports chain invocation to build complex queries.
 - **`ConnectionConfig`**: Connection configuration interface.
+- **`VectorIndexConfig`**: Vector index configuration interface.
 
 ### Filter classes
 
 - **`Filter`**: Basic filter expression factory function.
-- **`FilterExpression`**: Filter expression class with `.and()`, `.or()`, `.not()` methods.
-- **`AndFilter`**: AND logic filter factory function.
-- **`OrFilter`**: OR logic filter factory function.
-- **`NotFilter`**: NOT logic filter factory function.
-- **`TextSearchFilter`**: Full-text search filter factory function.
+- **`FilterExpression`**: Filter expression class with `.and()`, `.or()`, `.not()` methods for combining conditions.
+- **`AndFilter`**: AND logic filter factory function (combines multiple conditions with AND).
+- **`OrFilter`**: OR logic filter factory function (combines multiple conditions with OR).
+- **`NotFilter`**: NOT logic filter factory function (negates a condition).
+- **`TextSearchFilter`**: Full-text search filter factory function for use in WHERE clauses.
+- **`LogicalOperator`**: Enum for AND/OR operators.
+- **`TextSearchFilterOptions`**: Options interface for TextSearchFilter (mode, operator, tokenizer, etc.).
 
 ### Main functions
 
@@ -636,6 +720,19 @@ const config: ConnectionConfig = {
 - **`selectTokenize()`**: Displays tokenization effects
 - **`selectTextSearch()`**: Performs full-text search in SELECT
 - **`whereTextSearch()`**: Performs full-text search filtering in WHERE
+- **`buildQuery()`**: Creates a QueryBuilder instance
+
+**GUC Configuration:**
+- **`setGuc()`**: Sets a GUC parameter
+- **`setGucOn()`**: Sets a GUC parameter to "on"
+- **`setGucOff()`**: Sets a GUC parameter to "off"
+- **`showGuc()`**: Shows current GUC value
+
+**Table Metadata:**
+- **`getColumnNames()`**: Gets all column names
+- **`getPrimaryKeys()`**: Gets primary key columns
+- **`getTableSchema()`**: Gets full table schema
+- **`vacuum()`**: Vacuums the table
 
 ### Exception classes
 
@@ -644,6 +741,32 @@ const config: ConnectionConfig = {
 - **`QueryError`**: Query execution errors
 - **`SqlError`**: SQL generation errors
 - **`TableError`**: Table operation errors
+- **`ErrorDetails`**: Error details interface
+
+### SQL Utility Functions
+
+- **`buildTextSearchSql()`**: Builds SQL for text search
+- **`buildTokenizeSql()`**: Builds SQL for tokenization
+- **`buildAnalyzerParamsSql()`**: Builds SQL for analyzer parameters
+- **`quoteIdentifier()`**: Quotes SQL identifiers
+- **`quoteLiteral()`**: Quotes SQL literals
+
+### Types
+
+- **`DistanceType`**: Distance calculation type (`'Euclidean'`, `'InnerProduct'`, `'Cosine'`)
+- **`BaseQuantizationType`**: Base quantization type (`'sq8'`, `'sq8_uniform'`, `'fp16'`, `'fp32'`, `'rabitq'`)
+- **`PreciseQuantizationType`**: Precise quantization type (`'sq8'`, `'sq8_uniform'`, `'fp16'`, `'fp32'`)
+- **`PreciseIOType`**: Precise IO type (`'block_memory_io'`, `'reader_io'`)
+- **`TokenizerType`**: Tokenizer type (`'jieba'`, `'ik'`, `'icu'`, `'whitespace'`, `'standard'`, `'keyword'`, `'simple'`, `'ngram'`, `'pinyin'`)
+- **`TextFilterType`**: Text filter type (`'lowercase'`, `'stop'`, `'stemmer'`, `'length'`, `'removepunct'`, `'pinyin'`)
+- **`TextSearchModeType`**: Text search mode (`'match'`, `'phrase'`, `'natural_language'`, `'term'`)
+- **`TextSearchOperatorType`**: Text search operator (`'AND'`, `'OR'`)
+- **`PinyinFilterParamType`**: Pinyin filter parameters
+- **`VectorSearchFunction`**: Mapping of distance types to SQL functions
+- **`FilterParams`**: Filter parameters interface
+- **`TokenizerParams`**: Tokenizer parameters interface
+- **`TextSearchOptions`**: Text search options interface
+- **`FilterParamValue`**: Filter parameter value type
 
 ## 🛠️ Development
 
@@ -726,6 +849,90 @@ npm run test:integration:watch
 ```
 
 > **Note**: Integration tests are automatically skipped if the required environment variables are not configured.
+
+## 📦 Publishing
+
+### Prerequisites
+
+Before publishing, ensure you have:
+
+- Node.js 18+ installed
+- npm account with access to the package registry
+- All tests passing
+
+### Release Checklist
+
+1. **Run all tests**
+   ```bash
+   # Run unit tests
+   npm test
+
+   # Run integration tests (requires database connection)
+   npm run test:integration
+   ```
+
+2. **Check code quality**
+   ```bash
+   # Run linter
+   npm run lint
+
+   # Check code formatting
+   npm run format:check
+   ```
+
+3. **Build the project**
+   ```bash
+   npm run build
+   ```
+
+4. **Update version** (if needed)
+   ```bash
+   # For patch releases (bug fixes)
+   npm version patch
+
+   # For minor releases (new features, backward compatible)
+   npm version minor
+
+   # For major releases (breaking changes)
+   npm version major
+   ```
+
+5. **Verify npm login**
+   ```bash
+   npm whoami
+   ```
+   If not logged in, run:
+   ```bash
+   npm login
+   ```
+
+6. **Publish to npm**
+   ```bash
+   # For public packages
+   npm publish --access public
+
+   # For scoped packages (@anthropic/hologres-search-sdk)
+   npm publish --access public
+   ```
+
+   > **Note**: The `prepublishOnly` script in package.json automatically runs `npm run build` before publishing.
+
+### Post-Publishing
+
+After publishing, verify the package is available:
+
+```bash
+npm view hologres-search-sdk versions --json
+```
+
+Create a git tag for the release:
+
+```bash
+git tag -a v$(node -p "require('./package.json').version") -m "Release version $(node -p "require('./package.json').version")"
+git push origin --tags
+```
+
+Update the [CHANGELOG.md](CHANGELOG.md) with the new version details.
 
 ## 📄 License
 

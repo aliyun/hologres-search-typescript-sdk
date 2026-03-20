@@ -477,12 +477,27 @@ const filteredResults = await table.select(['id', 'title', 'content'])
   .orderBy('views', 'desc')
   .fetchall();
 
-// 使用或过滤器表达式（使用方法链代替运算符重载）
+// 使用或过滤器表达式（方法链式调用）
 const orResults = await table.select(['id', 'title', 'content'])
   .where(
     Filter("category = 'technology'").or(Filter('views > 1000'))
   )
   .orderBy('views', 'desc')
+  .fetchall();
+
+// 使用 NOT 过滤器
+const notDeleted = await table.select(['id', 'title', 'content'])
+  .where(Filter("deleted = true").not())
+  .fetchall();
+
+// 使用 TextSearchFilter 在 WHERE 子句中进行全文检索
+const textFilterResults = await table.select(['id', 'content'])
+  .where(TextSearchFilter('content', '机器学习', 0.5, {
+    mode: 'match',
+    operator: 'AND',
+    tokenizer: 'jieba'
+  }))
+  .limit(10)
   .fetchall();
 
 // 使用分词功能
@@ -517,6 +532,71 @@ const leftJoinResults = await table1.select(['a.id', 'a.title', 'b.name'])
   .fetchall();
 ```
 
+#### 13. GUC 配置
+
+管理全局用户配置（GUC）设置：
+
+```typescript
+// 设置 GUC 参数
+await client.setGuc('hg_experimental_enable_vector_disk_mode', 'on');
+
+// 在数据库级别设置 GUC 参数
+await client.setGuc('hg_experimental_enable_vector_disk_mode', 'on', true);
+
+// 将 GUC 设置为 "on"
+await client.setGucOn('hg_experimental_enable_vector_disk_mode');
+
+// 将 GUC 设置为 "off"
+await client.setGucOff('hg_experimental_enable_vector_disk_mode');
+
+// 查看当前 GUC 值
+const value = await client.showGuc('hg_experimental_enable_vector_disk_mode');
+console.log('GUC 值:', value);
+```
+
+#### 14. 表元数据
+
+查询表结构和列信息：
+
+```typescript
+// 获取所有列名
+const columns = await table.getColumnNames();
+console.log('列名:', columns);
+
+// 获取主键列
+const primaryKeys = await table.getPrimaryKeys();
+console.log('主键:', primaryKeys);
+
+// 获取完整表结构
+const schema = await table.getTableSchema();
+console.log('表结构:', schema);
+
+// 清理表
+await table.vacuum();
+```
+
+#### 15. 查询构建器
+
+使用查询构建器创建自定义查询：
+
+```typescript
+// 从客户端构建查询
+const query = client.buildQuery('my_table', 't');
+const results = await query
+  .select(['t.id', 't.name'])
+  .where("t.status = 'active'")
+  .orderBy('t.created_at', 'desc')
+  .limit(10)
+  .fetchall();
+
+// 从表构建查询
+const tableQuery = table.buildQuery();
+const count = await tableQuery
+  .select(['COUNT(*) as total'])
+  .where('created_at > NOW() - INTERVAL \'7 days\'')
+  .fetchone();
+```
+
 ### 配置选项
 
 #### 连接配置
@@ -530,7 +610,8 @@ const config: ConnectionConfig = {
   database: 'production_db',
   accessKeyId: 'user...',
   accessKeySecret: 'secret...',
-  schema: 'analytics'  // 默认为 "public"
+  schema: 'analytics',     // 默认为 "public"
+  autocommit: false        // 是否启用自动提交模式（默认：false）
 };
 ```
 
@@ -576,15 +657,18 @@ const config: ConnectionConfig = {
 - **`HoloTable`**: 表操作接口，支持数据插入、向量检索和全文检索
 - **`QueryBuilder`**: 查询构建器，支持链式调用构建复杂查询
 - **`ConnectionConfig`**: 连接配置接口
+- **`VectorIndexConfig`**: 向量索引配置接口
 
 ### 过滤器类
 
 - **`Filter`**: 基础过滤器表达式工厂函数
-- **`FilterExpression`**: 过滤器表达式类，支持 `.and()`, `.or()`, `.not()` 方法
-- **`AndFilter`**: AND 逻辑过滤器工厂函数
-- **`OrFilter`**: OR 逻辑过滤器工厂函数
-- **`NotFilter`**: NOT 逻辑过滤器工厂函数
-- **`TextSearchFilter`**: 全文检索过滤器工厂函数
+- **`FilterExpression`**: 过滤器表达式类，支持 `.and()`, `.or()`, `.not()` 方法组合条件
+- **`AndFilter`**: AND 逻辑过滤器工厂函数（将多个条件用 AND 组合）
+- **`OrFilter`**: OR 逻辑过滤器工厂函数（将多个条件用 OR 组合）
+- **`NotFilter`**: NOT 逻辑过滤器工厂函数（对条件取反）
+- **`TextSearchFilter`**: 全文检索过滤器工厂函数，用于 WHERE 子句
+- **`LogicalOperator`**: AND/OR 运算符枚举
+- **`TextSearchFilterOptions`**: TextSearchFilter 的选项接口（mode、operator、tokenizer 等）
 
 ### 主要函数
 
@@ -637,6 +721,19 @@ const config: ConnectionConfig = {
 - **`selectTokenize()`**: 显示分词效果
 - **`selectTextSearch()`**: 在 SELECT 中进行全文检索
 - **`whereTextSearch()`**: 在 WHERE 中进行全文检索过滤
+- **`buildQuery()`**: 创建 QueryBuilder 实例
+
+**GUC 配置：**
+- **`setGuc()`**: 设置 GUC 参数
+- **`setGucOn()`**: 将 GUC 参数设置为 "on"
+- **`setGucOff()`**: 将 GUC 参数设置为 "off"
+- **`showGuc()`**: 查看当前 GUC 值
+
+**表元数据：**
+- **`getColumnNames()`**: 获取所有列名
+- **`getPrimaryKeys()`**: 获取主键列
+- **`getTableSchema()`**: 获取完整表结构
+- **`vacuum()`**: 清理表
 
 ### 异常类
 
@@ -645,6 +742,32 @@ const config: ConnectionConfig = {
 - **`QueryError`**: 查询执行错误
 - **`SqlError`**: SQL 生成错误
 - **`TableError`**: 表操作错误
+- **`ErrorDetails`**: 错误详情接口
+
+### SQL 工具函数
+
+- **`buildTextSearchSql()`**: 构建全文检索 SQL
+- **`buildTokenizeSql()`**: 构建分词 SQL
+- **`buildAnalyzerParamsSql()`**: 构建分析器参数 SQL
+- **`quoteIdentifier()`**: 引用 SQL 标识符
+- **`quoteLiteral()`**: 引用 SQL 字面量
+
+### 类型定义
+
+- **`DistanceType`**: 距离计算类型 (`'Euclidean'`, `'InnerProduct'`, `'Cosine'`)
+- **`BaseQuantizationType`**: 基础量化类型 (`'sq8'`, `'sq8_uniform'`, `'fp16'`, `'fp32'`, `'rabitq'`)
+- **`PreciseQuantizationType`**: 精确量化类型 (`'sq8'`, `'sq8_uniform'`, `'fp16'`, `'fp32'`)
+- **`PreciseIOType`**: 精确 IO 类型 (`'block_memory_io'`, `'reader_io'`)
+- **`TokenizerType`**: 分词器类型 (`'jieba'`, `'ik'`, `'icu'`, `'whitespace'`, `'standard'`, `'keyword'`, `'simple'`, `'ngram'`, `'pinyin'`)
+- **`TextFilterType`**: 文本过滤器类型 (`'lowercase'`, `'stop'`, `'stemmer'`, `'length'`, `'removepunct'`, `'pinyin'`)
+- **`TextSearchModeType`**: 全文检索模式 (`'match'`, `'phrase'`, `'natural_language'`, `'term'`)
+- **`TextSearchOperatorType`**: 全文检索操作符 (`'AND'`, `'OR'`)
+- **`PinyinFilterParamType`**: 拼音过滤器参数
+- **`VectorSearchFunction`**: 距离类型到 SQL 函数的映射
+- **`FilterParams`**: 过滤器参数接口
+- **`TokenizerParams`**: 分词器参数接口
+- **`TextSearchOptions`**: 全文检索选项接口
+- **`FilterParamValue`**: 过滤器参数值类型
 
 ## 🛠️ 开发
 
@@ -727,6 +850,90 @@ npm run test:integration:watch
 ```
 
 > **注意**：如果未配置必需的环境变量，集成测试会自动跳过。
+
+## 📦 发布流程
+
+### 前置条件
+
+发布前请确保：
+
+- 已安装 Node.js 18+
+- 拥有 npm 账户并有包发布权限
+- 所有测试通过
+
+### 发布检查清单
+
+1. **运行所有测试**
+   ```bash
+   # 运行单元测试
+   npm test
+
+   # 运行集成测试（需要数据库连接）
+   npm run test:integration
+   ```
+
+2. **检查代码质量**
+   ```bash
+   # 运行代码检查
+   npm run lint
+
+   # 检查代码格式
+   npm run format:check
+   ```
+
+3. **构建项目**
+   ```bash
+   npm run build
+   ```
+
+4. **更新版本号**（如需要）
+   ```bash
+   # 补丁版本（Bug 修复）
+   npm version patch
+
+   # 次要版本（新功能，向后兼容）
+   npm version minor
+
+   # 主要版本（破坏性变更）
+   npm version major
+   ```
+
+5. **验证 npm 登录状态**
+   ```bash
+   npm whoami
+   ```
+   如果未登录，执行：
+   ```bash
+   npm login
+   ```
+
+6. **发布到 npm**
+   ```bash
+   # 公开发布
+   npm publish --access public
+
+   # 作用域包发布（如 @anthropic/hologres-search-sdk）
+   npm publish --access public
+   ```
+
+   > **注意**：package.json 中的 `prepublishOnly` 脚本会在发布前自动执行 `npm run build`。
+
+### 发布后验证
+
+发布后，验证包是否可用：
+
+```bash
+npm view hologres-search-sdk versions --json
+```
+
+为发布版本创建 Git 标签：
+
+```bash
+git tag -a v$(node -p "require('./package.json').version") -m "发布版本 $(node -p "require('./package.json').version")"
+git push origin --tags
+```
+
+更新 [CHANGELOG.md](CHANGELOG.md) 记录新版本详情。
 
 ## 📄 许可证
 
