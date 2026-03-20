@@ -37,6 +37,17 @@ export class HoloDB {
   }
 
   /**
+   * Ensure the database is connected and return the connection.
+   * @throws ConnectionError if not connected
+   */
+  private _ensureConnected(): HoloConnect {
+    if (!this._connected || !this._connection) {
+      throw new ConnectionError('Database is not connected. Call connect() first.');
+    }
+    return this._connection;
+  }
+
+  /**
    * Get connection configuration.
    */
   getConfig(): ConnectionConfig {
@@ -62,10 +73,7 @@ export class HoloDB {
    * @throws ConnectionError if not connected
    */
   getConnection(): HoloConnect {
-    if (!this._connected || !this._connection) {
-      throw new ConnectionError('Database is not connected. Call connect() first.');
-    }
-    return this._connection;
+    return this._ensureConnected();
   }
 
   /**
@@ -102,14 +110,11 @@ export class HoloDB {
     fetchResult: boolean = false,
     useTransaction?: boolean,
   ): Promise<Record<string, unknown>[] | void> {
-    if (!this._connected || !this._connection) {
-      throw new ConnectionError('Database is not connected. Call connect() first.');
-    }
-
+    const conn = this._ensureConnected();
     if (fetchResult) {
-      return this._connection.fetchall(sql);
+      return conn.fetchall(sql);
     } else {
-      return this._connection.execute(sql, undefined, useTransaction);
+      return conn.execute(sql, undefined, useTransaction);
     }
   }
 
@@ -120,10 +125,7 @@ export class HoloDB {
    * @returns True if table exists, false otherwise
    */
   async checkTableExist(tableName: string): Promise<boolean> {
-    if (!this._connected || !this._connection) {
-      throw new ConnectionError('Database not connected. Call connect() first.');
-    }
-
+    const conn = this._ensureConnected();
     const schema = this._config.schema ?? 'public';
     const sql = `
       SELECT EXISTS(
@@ -134,7 +136,7 @@ export class HoloDB {
       );
     `;
 
-    const res = await this._connection.fetchone(sql);
+    const res = await conn.fetchone(sql);
     if (!res) {
       throw new QueryError('Error executing SQL query');
     }
@@ -158,10 +160,6 @@ export class HoloDB {
    * @throws TableError if table does not exist
    */
   async openTable(tableName: string, tableAlias?: string): Promise<HoloTable> {
-    if (!this._connected || !this._connection) {
-      throw new ConnectionError('Database not connected. Call connect() first.');
-    }
-
     // Generate cache key
     const cacheKey = tableAlias ? `${tableName}:${tableAlias}` : tableName;
 
@@ -179,7 +177,7 @@ export class HoloDB {
 
     // Dynamic import to avoid circular dependency
     const { HoloTable } = await import('./table');
-    const table = new HoloTable(this._connection, tableName, tableAlias);
+    const table = new HoloTable(this._ensureConnected(), tableName, tableAlias);
 
     // Cache the table instance
     this._tableCache.set(cacheKey, table);
@@ -193,12 +191,9 @@ export class HoloDB {
    * @param tableName - Table name
    */
   async dropTable(tableName: string): Promise<void> {
-    if (!this._connected || !this._connection) {
-      throw new ConnectionError('Database not connected. Call connect() first.');
-    }
-
+    const conn = this._ensureConnected();
     const sql = `DROP TABLE IF EXISTS ${quoteIdentifier(tableName)};`;
-    await this._connection.execute(sql);
+    await conn.execute(sql);
 
     // Remove from cache if exists
     this._tableCache.delete(tableName);
@@ -211,6 +206,20 @@ export class HoloDB {
   }
 
   /**
+   * Internal method to execute GUC SQL.
+   */
+  private async _executeGucSql(guc: string, value: string, dbLevel: boolean): Promise<void> {
+    const conn = this._ensureConnected();
+    let sql: string;
+    if (dbLevel) {
+      sql = `ALTER DATABASE ${quoteIdentifier(this._name)} SET ${guc} = ${value};`;
+    } else {
+      sql = `SET ${guc} = ${value};`;
+    }
+    await conn.execute(sql);
+  }
+
+  /**
    * Set GUC (Global User Configuration) for the database.
    *
    * @param guc - GUC name
@@ -218,17 +227,7 @@ export class HoloDB {
    * @param dbLevel - Whether to set the GUC at the database level. Defaults to false.
    */
   async setGuc(guc: string, value: string, dbLevel: boolean = false): Promise<void> {
-    if (!this._connected || !this._connection) {
-      throw new ConnectionError('Database not connected. Call connect() first.');
-    }
-
-    let sql: string;
-    if (dbLevel) {
-      sql = `ALTER DATABASE ${quoteIdentifier(this._name)} SET ${guc} = ${quoteLiteral(value)};`;
-    } else {
-      sql = `SET ${guc} = ${quoteLiteral(value)};`;
-    }
-    await this._connection.execute(sql);
+    await this._executeGucSql(guc, quoteLiteral(value), dbLevel);
   }
 
   /**
@@ -238,17 +237,7 @@ export class HoloDB {
    * @param dbLevel - Whether to set the GUC at the database level. Defaults to false.
    */
   async setGucOn(guc: string, dbLevel: boolean = false): Promise<void> {
-    if (!this._connected || !this._connection) {
-      throw new ConnectionError('Database not connected. Call connect() first.');
-    }
-
-    let sql: string;
-    if (dbLevel) {
-      sql = `ALTER DATABASE ${quoteIdentifier(this._name)} SET ${guc} = on;`;
-    } else {
-      sql = `SET ${guc} = on;`;
-    }
-    await this._connection.execute(sql);
+    await this._executeGucSql(guc, 'on', dbLevel);
   }
 
   /**
@@ -258,17 +247,7 @@ export class HoloDB {
    * @param dbLevel - Whether to set the GUC at the database level. Defaults to false.
    */
   async setGucOff(guc: string, dbLevel: boolean = false): Promise<void> {
-    if (!this._connected || !this._connection) {
-      throw new ConnectionError('Database not connected. Call connect() first.');
-    }
-
-    let sql: string;
-    if (dbLevel) {
-      sql = `ALTER DATABASE ${quoteIdentifier(this._name)} SET ${guc} = off;`;
-    } else {
-      sql = `SET ${guc} = off;`;
-    }
-    await this._connection.execute(sql);
+    await this._executeGucSql(guc, 'off', dbLevel);
   }
 
   /**
@@ -278,12 +257,9 @@ export class HoloDB {
    * @returns GUC value
    */
   async showGuc(guc: string): Promise<unknown> {
-    if (!this._connected || !this._connection) {
-      throw new ConnectionError('Database not connected. Call connect() first.');
-    }
-
+    const conn = this._ensureConnected();
     const sql = `SHOW ${guc};`;
-    const res = await this._connection.fetchone(sql);
+    const res = await conn.fetchone(sql);
     if (res) {
       // The result column name is the GUC name
       return res[guc] ?? null;
@@ -299,10 +275,6 @@ export class HoloDB {
    * @returns QueryBuilder instance
    */
   buildQuery(tableName?: string, tableAlias?: string): QueryBuilder {
-    if (!this._connected || !this._connection) {
-      throw new ConnectionError('Database not connected. Call connect() first.');
-    }
-
-    return new QueryBuilder(this._connection, tableName, tableAlias);
+    return new QueryBuilder(this._ensureConnected(), tableName, tableAlias);
   }
 }

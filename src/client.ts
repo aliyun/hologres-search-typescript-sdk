@@ -56,6 +56,17 @@ export class Client {
   }
 
   /**
+   * Ensure the client is connected and return the backend.
+   * @throws ConnectionError if client is not connected
+   */
+  private _ensureBackend(): HoloDB {
+    if (!this._backend) {
+      throw new ConnectionError('Client not connected. Call connect() first.');
+    }
+    return this._backend;
+  }
+
+  /**
    * Establish connection to the database.
    *
    * @returns This client instance for chaining
@@ -104,10 +115,7 @@ export class Client {
     fetchResult: boolean = false,
     useTransaction?: boolean,
   ): Promise<Record<string, unknown>[] | void> {
-    if (!this._backend) {
-      throw new ConnectionError('Client not connected. Call connect() first.');
-    }
-    return this._backend.execute(sql, fetchResult, useTransaction);
+    return this._ensureBackend().execute(sql, fetchResult, useTransaction);
   }
 
   /**
@@ -118,10 +126,7 @@ export class Client {
    * @throws ConnectionError if client is not connected
    */
   async checkTableExist(tableName: string): Promise<boolean> {
-    if (!this._backend) {
-      throw new ConnectionError('Client not connected. Call connect() first.');
-    }
-    return this._backend.checkTableExist(tableName);
+    return this._ensureBackend().checkTableExist(tableName);
   }
 
   /**
@@ -133,10 +138,7 @@ export class Client {
    * @throws ConnectionError if client is not connected
    */
   async openTable(tableName: string, tableAlias?: string): Promise<HoloTable> {
-    if (!this._backend) {
-      throw new ConnectionError('Client not connected. Call connect() first.');
-    }
-    const table = await this._backend.openTable(tableName, tableAlias);
+    const table = await this._ensureBackend().openTable(tableName, tableAlias);
     this._openedTables.set(tableName, table);
     return table;
   }
@@ -148,13 +150,10 @@ export class Client {
    * @throws ConnectionError if client is not connected
    */
   async dropTable(tableName: string): Promise<void> {
-    if (!this._backend) {
-      throw new ConnectionError('Client not connected. Call connect() first.');
-    }
     if (this._openedTables.has(tableName)) {
       this._openedTables.delete(tableName);
     }
-    await this._backend.dropTable(tableName);
+    await this._ensureBackend().dropTable(tableName);
   }
 
   /**
@@ -281,10 +280,7 @@ export class Client {
    * @throws ConnectionError if client is not connected
    */
   async setGuc(guc: string, value: string, dbLevel: boolean = false): Promise<void> {
-    if (!this._backend) {
-      throw new ConnectionError('Client not connected. Call connect() first.');
-    }
-    await this._backend.setGuc(guc, value, dbLevel);
+    await this._ensureBackend().setGuc(guc, value, dbLevel);
   }
 
   /**
@@ -295,10 +291,7 @@ export class Client {
    * @throws ConnectionError if client is not connected
    */
   async setGucOn(guc: string, dbLevel: boolean = false): Promise<void> {
-    if (!this._backend) {
-      throw new ConnectionError('Client not connected. Call connect() first.');
-    }
-    await this._backend.setGucOn(guc, dbLevel);
+    await this._ensureBackend().setGucOn(guc, dbLevel);
   }
 
   /**
@@ -309,10 +302,7 @@ export class Client {
    * @throws ConnectionError if client is not connected
    */
   async setGucOff(guc: string, dbLevel: boolean = false): Promise<void> {
-    if (!this._backend) {
-      throw new ConnectionError('Client not connected. Call connect() first.');
-    }
-    await this._backend.setGucOff(guc, dbLevel);
+    await this._ensureBackend().setGucOff(guc, dbLevel);
   }
 
   /**
@@ -323,10 +313,7 @@ export class Client {
    * @throws ConnectionError if client is not connected
    */
   async showGuc(guc: string): Promise<unknown> {
-    if (!this._backend) {
-      throw new ConnectionError('Client not connected. Call connect() first.');
-    }
-    return this._backend.showGuc(guc);
+    return this._ensureBackend().showGuc(guc);
   }
 
   /**
@@ -338,10 +325,7 @@ export class Client {
    * @throws ConnectionError if client is not connected
    */
   buildQuery(tableName?: string, tableAlias?: string): QueryBuilder {
-    if (!this._backend) {
-      throw new ConnectionError('Client not connected. Call connect() first.');
-    }
-    return this._backend.buildQuery(tableName, tableAlias);
+    return this._ensureBackend().buildQuery(tableName, tableAlias);
   }
 
   /**
@@ -352,11 +336,8 @@ export class Client {
    * @throws ConnectionError if client is not connected
    */
   private async _findTable(tableName: string): Promise<HoloTable> {
-    if (!this._backend) {
-      throw new ConnectionError('Client not connected. Call connect() first.');
-    }
     if (!this._openedTables.has(tableName)) {
-      const table = await this._backend.openTable(tableName);
+      const table = await this._ensureBackend().openTable(tableName);
       this._openedTables.set(tableName, table);
     }
     return this._openedTables.get(tableName)!;

@@ -160,16 +160,22 @@ export class HoloTable {
 
   /**
    * Get all column names of the table.
+   * Results are cached after the first call.
    *
    * @returns List of column names
    */
   async getColumnNames(): Promise<string[]> {
+    // Return cached columns if available
+    if (this._columns.length > 0) {
+      return this._columns;
+    }
+
     const config = this._connection.getConfig();
     const sql = `
-      SELECT column_name FROM information_schema.columns 
-      WHERE table_catalog = ${quoteLiteral(config.database)} 
-        AND table_schema = ${quoteLiteral(config.schema ?? 'public')} 
-        AND table_name = ${quoteLiteral(this._tableName)} 
+      SELECT column_name FROM information_schema.columns
+      WHERE table_catalog = ${quoteLiteral(config.database)}
+        AND table_schema = ${quoteLiteral(config.schema ?? 'public')}
+        AND table_name = ${quoteLiteral(this._tableName)}
       ORDER BY ordinal_position ASC;
     `;
     const res = await this._connection.fetchall(sql);

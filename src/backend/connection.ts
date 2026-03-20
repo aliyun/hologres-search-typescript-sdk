@@ -4,13 +4,21 @@
  * Provides connection backend implementations using pg library.
  */
 
-import { Pool } from 'pg';
+import { Pool, PoolClient } from 'pg';
 
 import type { ConnectionConfig } from '../types';
 import { ConnectionError, QueryError } from '../exceptions';
 
 // SDK version from package.json
 const SDK_VERSION = '0.4.1';
+
+/** Default schema for PostgreSQL/Hologres */
+const DEFAULT_SCHEMA = 'public';
+
+/** Get error message from unknown error */
+function getErrorMessage(e: unknown): string {
+  return e instanceof Error ? e.message : String(e);
+}
 
 /**
  * Connection class that wraps pg.Pool with additional functionality.
@@ -38,6 +46,77 @@ export class HoloConnect {
   }
 
   /**
+   * Get the schema to use for queries.
+   */
+  private _getSchema(): string {
+    return this._config.schema ?? DEFAULT_SCHEMA;
+  }
+
+  /**
+   * Ensure the pool is connected.
+   * @throws ConnectionError if not connected
+   */
+  private _ensurePool(): Pool {
+    if (!this._pool) {
+      throw new ConnectionError('Connection not established. Call connect() first.');
+    }
+    return this._pool;
+  }
+
+  /**
+   * Execute a query with transaction handling.
+   * This is the core method that handles all query execution.
+   *
+   * @param client - Pool client to use
+   * @param query - SQL query to execute
+   * @param params - Variables to bind to the query
+   * @param useTransaction - Whether to use transaction
+   * @returns Query result
+   */
+  private async _executeQuery(
+    client: PoolClient,
+    query: string,
+    params?: unknown[],
+    useTransaction?: boolean,
+  ): Promise<{ rows: Record<string, unknown>[]; fields: { name: string }[] }> {
+    // Set search_path for this client
+    await client.query(`SET search_path TO ${this._getSchema()}`);
+
+    const autocommit = this._config.autocommit ?? false;
+    const shouldUseTransaction = useTransaction ?? !autocommit;
+
+    if (shouldUseTransaction) {
+      await client.query('BEGIN');
+    }
+
+    try {
+      const result = await client.query(query, params);
+
+      if (shouldUseTransaction) {
+        await client.query('COMMIT');
+      }
+
+      return result;
+    } catch (e) {
+      if (shouldUseTransaction) {
+        await client.query('ROLLBACK');
+      }
+      throw e;
+    }
+  }
+
+  /**
+   * Update result columns from query fields.
+   */
+  private _updateResColumns(fields: { name: string }[] | undefined): void {
+    if (fields && fields.length > 0) {
+      this._resColumns = fields.map((field) => field.name);
+    } else {
+      this._resColumns = null;
+    }
+  }
+
+  /**
    * Establish connection to Hologres database.
    *
    * @returns This instance for chaining
@@ -56,17 +135,15 @@ export class HoloConnect {
       // Test the connection and set search_path if schema is specified
       const client = await this._pool.connect();
       try {
-        const schema = this._config.schema ?? 'public';
-        await client.query(`SET search_path TO ${schema}`);
+        await client.query(`SET search_path TO ${this._getSchema()}`);
       } finally {
         client.release();
       }
 
       return this;
     } catch (e) {
-      const errorMessage = e instanceof Error ? e.message : String(e);
       throw new ConnectionError(
-        `Failed to connect to Hologres database: ${errorMessage}`,
+        `Failed to connect to Hologres database: ${getErrorMessage(e)}`,
         this._config,
       );
     }
@@ -90,47 +167,14 @@ export class HoloConnect {
    * @param useTransaction - Whether to execute query in a transaction
    */
   async execute(query: string, params?: unknown[], useTransaction?: boolean): Promise<void> {
-    if (!this._pool) {
-      throw new ConnectionError('Connection not established. Call connect() first.');
-    }
-
-    const client = await this._pool.connect();
-    const autocommit = this._config.autocommit ?? false;
-
-    // Determine if we should use transaction
-    const shouldUseTransaction = useTransaction ?? !autocommit;
+    const pool = this._ensurePool();
+    const client = await pool.connect();
 
     try {
-      // Set search_path for this client
-      const schema = this._config.schema ?? 'public';
-      await client.query(`SET search_path TO ${schema}`);
-
-      if (shouldUseTransaction) {
-        await client.query('BEGIN');
-      }
-
-      try {
-        const result = await client.query(query, params);
-
-        // Save column names from result fields
-        if (result.fields && result.fields.length > 0) {
-          this._resColumns = result.fields.map((field) => field.name);
-        } else {
-          this._resColumns = null;
-        }
-
-        if (shouldUseTransaction) {
-          await client.query('COMMIT');
-        }
-      } catch (e) {
-        if (shouldUseTransaction) {
-          await client.query('ROLLBACK');
-        }
-        throw e;
-      }
+      const result = await this._executeQuery(client, query, params, useTransaction);
+      this._updateResColumns(result.fields);
     } catch (e) {
-      const errorMessage = e instanceof Error ? e.message : String(e);
-      throw new QueryError(`Error executing SQL query: ${errorMessage}`, query);
+      throw new QueryError(`Error executing SQL query: ${getErrorMessage(e)}`, query);
     } finally {
       client.release();
     }
@@ -144,46 +188,15 @@ export class HoloConnect {
    * @returns Single row as object or null
    */
   async fetchone(query: string, params?: unknown[]): Promise<Record<string, unknown> | null> {
-    if (!this._pool) {
-      throw new ConnectionError('Connection not established. Call connect() first.');
-    }
-
-    const client = await this._pool.connect();
-    const autocommit = this._config.autocommit ?? false;
+    const pool = this._ensurePool();
+    const client = await pool.connect();
 
     try {
-      // Set search_path for this client
-      const schema = this._config.schema ?? 'public';
-      await client.query(`SET search_path TO ${schema}`);
-
-      if (!autocommit) {
-        await client.query('BEGIN');
-      }
-
-      try {
-        const result = await client.query(query, params);
-
-        // Save column names from result fields
-        if (result.fields && result.fields.length > 0) {
-          this._resColumns = result.fields.map((field) => field.name);
-        } else {
-          this._resColumns = null;
-        }
-
-        if (!autocommit) {
-          await client.query('COMMIT');
-        }
-
-        return result.rows.length > 0 ? (result.rows[0] as Record<string, unknown>) : null;
-      } catch (e) {
-        if (!autocommit) {
-          await client.query('ROLLBACK');
-        }
-        throw e;
-      }
+      const result = await this._executeQuery(client, query, params);
+      this._updateResColumns(result.fields);
+      return result.rows.length > 0 ? (result.rows[0] as Record<string, unknown>) : null;
     } catch (e) {
-      const errorMessage = e instanceof Error ? e.message : String(e);
-      throw new QueryError(`Error executing SQL query: ${errorMessage}`, query);
+      throw new QueryError(`Error executing SQL query: ${getErrorMessage(e)}`, query);
     } finally {
       client.release();
     }
@@ -197,46 +210,15 @@ export class HoloConnect {
    * @returns List of all rows as objects
    */
   async fetchall(query: string, params?: unknown[]): Promise<Record<string, unknown>[]> {
-    if (!this._pool) {
-      throw new ConnectionError('Connection not established. Call connect() first.');
-    }
-
-    const client = await this._pool.connect();
-    const autocommit = this._config.autocommit ?? false;
+    const pool = this._ensurePool();
+    const client = await pool.connect();
 
     try {
-      // Set search_path for this client
-      const schema = this._config.schema ?? 'public';
-      await client.query(`SET search_path TO ${schema}`);
-
-      if (!autocommit) {
-        await client.query('BEGIN');
-      }
-
-      try {
-        const result = await client.query(query, params);
-
-        // Save column names from result fields
-        if (result.fields && result.fields.length > 0) {
-          this._resColumns = result.fields.map((field) => field.name);
-        } else {
-          this._resColumns = null;
-        }
-
-        if (!autocommit) {
-          await client.query('COMMIT');
-        }
-
-        return result.rows as Record<string, unknown>[];
-      } catch (e) {
-        if (!autocommit) {
-          await client.query('ROLLBACK');
-        }
-        throw e;
-      }
+      const result = await this._executeQuery(client, query, params);
+      this._updateResColumns(result.fields);
+      return result.rows as Record<string, unknown>[];
     } catch (e) {
-      const errorMessage = e instanceof Error ? e.message : String(e);
-      throw new QueryError(`Error executing SQL query: ${errorMessage}`, query);
+      throw new QueryError(`Error executing SQL query: ${getErrorMessage(e)}`, query);
     } finally {
       client.release();
     }
@@ -255,51 +237,21 @@ export class HoloConnect {
     params?: unknown[],
     size?: number,
   ): Promise<Record<string, unknown>[]> {
-    if (!this._pool) {
-      throw new ConnectionError('Connection not established. Call connect() first.');
-    }
-
-    const client = await this._pool.connect();
-    const autocommit = this._config.autocommit ?? false;
+    const pool = this._ensurePool();
+    const client = await pool.connect();
 
     try {
-      // Set search_path for this client
-      const schema = this._config.schema ?? 'public';
-      await client.query(`SET search_path TO ${schema}`);
+      const result = await this._executeQuery(client, query, params);
+      this._updateResColumns(result.fields);
 
-      if (!autocommit) {
-        await client.query('BEGIN');
+      // If size is specified and greater than 0, limit the results
+      if (size && size > 0) {
+        return result.rows.slice(0, size) as Record<string, unknown>[];
       }
 
-      try {
-        const result = await client.query(query, params);
-
-        // Save column names from result fields
-        if (result.fields && result.fields.length > 0) {
-          this._resColumns = result.fields.map((field) => field.name);
-        } else {
-          this._resColumns = null;
-        }
-
-        if (!autocommit) {
-          await client.query('COMMIT');
-        }
-
-        // If size is specified and greater than 0, limit the results
-        if (size && size > 0) {
-          return result.rows.slice(0, size) as Record<string, unknown>[];
-        }
-
-        return result.rows as Record<string, unknown>[];
-      } catch (e) {
-        if (!autocommit) {
-          await client.query('ROLLBACK');
-        }
-        throw e;
-      }
+      return result.rows as Record<string, unknown>[];
     } catch (e) {
-      const errorMessage = e instanceof Error ? e.message : String(e);
-      throw new QueryError(`Error executing SQL query: ${errorMessage}`, query);
+      throw new QueryError(`Error executing SQL query: ${getErrorMessage(e)}`, query);
     } finally {
       client.release();
     }

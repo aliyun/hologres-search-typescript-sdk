@@ -197,7 +197,7 @@ describe('HoloDB', () => {
       const db = new HoloDB(sampleConnectionConfig);
 
       await expect(db.checkTableExist('test_table')).rejects.toThrow(ConnectionError);
-      await expect(db.checkTableExist('test_table')).rejects.toThrow('Database not connected');
+      await expect(db.checkTableExist('test_table')).rejects.toThrow('Database is not connected');
     });
 
     it('should return true when table exists', async () => {
@@ -246,7 +246,7 @@ describe('HoloDB', () => {
       const db = new HoloDB(sampleConnectionConfig);
 
       await expect(db.openTable('test_table')).rejects.toThrow(ConnectionError);
-      await expect(db.openTable('test_table')).rejects.toThrow('Database not connected');
+      await expect(db.openTable('test_table')).rejects.toThrow('Database is not connected');
     });
 
     it('should open existing table', async () => {
@@ -300,7 +300,7 @@ describe('HoloDB', () => {
       const db = new HoloDB(sampleConnectionConfig);
 
       await expect(db.dropTable('test_table')).rejects.toThrow(ConnectionError);
-      await expect(db.dropTable('test_table')).rejects.toThrow('Database not connected');
+      await expect(db.dropTable('test_table')).rejects.toThrow('Database is not connected');
     });
 
     it('should drop table', async () => {
@@ -318,7 +318,7 @@ describe('HoloDB', () => {
       const db = new HoloDB(sampleConnectionConfig);
 
       await expect(db.setGuc('work_mem', '256MB')).rejects.toThrow(ConnectionError);
-      await expect(db.setGuc('work_mem', '256MB')).rejects.toThrow('Database not connected');
+      await expect(db.setGuc('work_mem', '256MB')).rejects.toThrow('Database is not connected');
     });
 
     it('should set GUC at session level by default', async () => {
@@ -400,7 +400,7 @@ describe('HoloDB', () => {
       const db = new HoloDB(sampleConnectionConfig);
 
       await expect(db.showGuc('work_mem')).rejects.toThrow(ConnectionError);
-      await expect(db.showGuc('work_mem')).rejects.toThrow('Database not connected');
+      await expect(db.showGuc('work_mem')).rejects.toThrow('Database is not connected');
     });
 
     it('should return GUC value', async () => {
@@ -443,7 +443,7 @@ describe('HoloDB', () => {
       const db = new HoloDB(sampleConnectionConfig);
 
       expect(() => db.buildQuery('test_table')).toThrow(ConnectionError);
-      expect(() => db.buildQuery('test_table')).toThrow('Database not connected');
+      expect(() => db.buildQuery('test_table')).toThrow('Database is not connected');
     });
 
     it('should return QueryBuilder instance', async () => {
