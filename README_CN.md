@@ -65,6 +65,10 @@ const results = await table.searchVector(queryVector, 'vector', undefined, 'Cosi
 const filteredResults = await table.searchVector(queryVector, 'vector', undefined, 'Cosine')
   .minDistance(0.5)
   .fetchall();
+// 设置最大距离
+const maxDistResults = await table.searchVector(queryVector, 'vector', undefined, 'Cosine')
+  .maxDistance(0.9)
+  .fetchall();
 
 // 关闭连接
 await client.disconnect();
@@ -530,6 +534,21 @@ const joinResults = await table1.select(['a.id', 'a.title', 'b.name'])
 const leftJoinResults = await table1.select(['a.id', 'a.title', 'b.name'])
   .leftJoin('authors', 'a.author_id = b.id', 'b')
   .fetchall();
+
+// 右连接
+const rightJoinResults = await table1.select(['a.id', 'a.title', 'b.name'])
+  .rightJoin('authors', 'a.author_id = b.id', 'b')
+  .fetchall();
+
+// 全外连接
+const fullJoinResults = await table1.select(['a.id', 'a.title', 'b.name'])
+  .fullJoin('authors', 'a.author_id = b.id', 'b')
+  .fetchall();
+
+// 交叉连接
+const crossJoinResults = await table1.select(['a.id', 'b.category'])
+  .crossJoin('categories', 'c')
+  .fetchall();
 ```
 
 #### 13. GUC 配置
@@ -595,6 +614,20 @@ const count = await tableQuery
   .select(['COUNT(*) as total'])
   .where('created_at > NOW() - INTERVAL \'7 days\'')
   .fetchone();
+
+// 获取指定数量的结果
+const batchResults = await table.select('*')
+  .fetchmany(50);  // 获取最多 50 条结果
+
+// 查看查询执行计划
+const plan = await table.select('*')
+  .where('id > 100')
+  .explain();
+
+// 查看实际执行的查询分析
+const analyzePlan = await table.select('*')
+  .where('id > 100')
+  .explainAnalyze();
 ```
 
 ### 配置选项
@@ -702,7 +735,9 @@ const config: ConnectionConfig = {
 - **`createTextIndex()`**: 创建全文索引
 - **`setTextIndex()`**: 修改全文索引
 - **`dropTextIndex()`**: 删除全文索引
+- **`resetTextIndex()`**: 重置全文索引
 - **`getIndexProperties()`**: 获取索引属性
+- **`showTokenizeEffect()`**: 显示文本的分词效果
 - **`searchText()`**: 执行全文检索
 
 **查询构建：**
@@ -718,10 +753,19 @@ const config: ConnectionConfig = {
 - **`innerJoin()`**: 内连接
 - **`leftJoin()`**: 左连接
 - **`rightJoin()`**: 右连接
+- **`fullJoin()`**: 全外连接
+- **`crossJoin()`**: 交叉连接
 - **`selectTokenize()`**: 显示分词效果
 - **`selectTextSearch()`**: 在 SELECT 中进行全文检索
 - **`whereTextSearch()`**: 在 WHERE 中进行全文检索过滤
+- **`andWhereTextSearch()`**: 添加 AND 全文检索过滤条件
+- **`orWhereTextSearch()`**: 添加 OR 全文检索过滤条件
 - **`buildQuery()`**: 创建 QueryBuilder 实例
+- **`minDistance()`**: 设置向量检索的最小距离阈值
+- **`maxDistance()`**: 设置向量检索的最大距离阈值
+- **`fetchmany()`**: 获取指定数量的结果
+- **`explain()`**: 返回查询执行计划
+- **`explainAnalyze()`**: 返回包含实际执行统计的查询执行计划
 
 **GUC 配置：**
 - **`setGuc()`**: 设置 GUC 参数
@@ -941,4 +985,4 @@ git push origin --tags
 
 ---
 
-**Holo Search SDK** - 让Hologres向量和全文检索变得简单高效 🚀
+**Hologres Search SDK** - 让Hologres向量和全文检索变得简单高效 🚀

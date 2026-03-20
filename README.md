@@ -65,6 +65,10 @@ const results = await table.searchVector(queryVector, 'vector', undefined, 'Cosi
 const filteredResults = await table.searchVector(queryVector, 'vector', undefined, 'Cosine')
   .minDistance(0.5)
   .fetchall();
+// Set maximum distance
+const maxDistResults = await table.searchVector(queryVector, 'vector', undefined, 'Cosine')
+  .maxDistance(0.9)
+  .fetchall();
 
 // Close connection
 await client.disconnect();
@@ -529,6 +533,21 @@ const joinResults = await table1.select(['a.id', 'a.title', 'b.name'])
 const leftJoinResults = await table1.select(['a.id', 'a.title', 'b.name'])
   .leftJoin('authors', 'a.author_id = b.id', 'b')
   .fetchall();
+
+// Right join
+const rightJoinResults = await table1.select(['a.id', 'a.title', 'b.name'])
+  .rightJoin('authors', 'a.author_id = b.id', 'b')
+  .fetchall();
+
+// Full outer join
+const fullJoinResults = await table1.select(['a.id', 'a.title', 'b.name'])
+  .fullJoin('authors', 'a.author_id = b.id', 'b')
+  .fetchall();
+
+// Cross join
+const crossJoinResults = await table1.select(['a.id', 'b.category'])
+  .crossJoin('categories', 'c')
+  .fetchall();
 ```
 
 #### 13. GUC Configuration
@@ -594,6 +613,20 @@ const count = await tableQuery
   .select(['COUNT(*) as total'])
   .where('created_at > NOW() - INTERVAL \'7 days\'')
   .fetchone();
+
+// Fetch multiple results with limit
+const batchResults = await table.select('*')
+  .fetchmany(50);  // Fetch up to 50 results
+
+// Explain query execution plan
+const plan = await table.select('*')
+  .where('id > 100')
+  .explain();
+
+// Explain analyze with actual execution
+const analyzePlan = await table.select('*')
+  .where('id > 100')
+  .explainAnalyze();
 ```
 
 ### Configuration options
@@ -701,7 +734,9 @@ const config: ConnectionConfig = {
 - **`createTextIndex()`**: Creates a full-text index.
 - **`setTextIndex()`**: Modifies a full-text index.
 - **`dropTextIndex()`**: Deletes a full-text index.
+- **`resetTextIndex()`**: Resets a full-text index.
 - **`getIndexProperties()`**: Retrieves index properties.
+- **`showTokenizeEffect()`**: Shows tokenization effect for text.
 - **`searchText()`**: Executes full-text search.
 
 **Query building:**
@@ -717,10 +752,19 @@ const config: ConnectionConfig = {
 - **`innerJoin()`**: Inner join
 - **`leftJoin()`**: Left join
 - **`rightJoin()`**: Right join
+- **`fullJoin()`**: Full outer join
+- **`crossJoin()`**: Cross join
 - **`selectTokenize()`**: Displays tokenization effects
 - **`selectTextSearch()`**: Performs full-text search in SELECT
 - **`whereTextSearch()`**: Performs full-text search filtering in WHERE
+- **`andWhereTextSearch()`**: Adds AND full-text search filtering in WHERE
+- **`orWhereTextSearch()`**: Adds OR full-text search filtering in WHERE
 - **`buildQuery()`**: Creates a QueryBuilder instance
+- **`minDistance()`**: Sets minimum distance threshold for vector search
+- **`maxDistance()`**: Sets maximum distance threshold for vector search
+- **`fetchmany()`**: Fetches specified number of results
+- **`explain()`**: Returns query execution plan
+- **`explainAnalyze()`**: Returns query execution plan with actual execution statistics
 
 **GUC Configuration:**
 - **`setGuc()`**: Sets a GUC parameter
@@ -940,4 +984,4 @@ This project uses the Apache-2.0 License - View the [LICENSE](LICENSE) file for 
 
 ---
 
-**Holo Search SDK** - Makes Hologres vector and full-text retrieval simple and efficient 🚀
+**Hologres Search SDK** - Makes Hologres vector and full-text retrieval simple and efficient 🚀
