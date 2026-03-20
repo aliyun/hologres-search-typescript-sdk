@@ -351,7 +351,7 @@ describe('QueryBuilder', () => {
 
     it('should add text search with options', () => {
       const qb = new QueryBuilder(mockConnection, 'test_table');
-      qb.selectTextSearch('content', 'search query', 'score', 'phrase', 'and', 'jieba');
+      qb.selectTextSearch('content', 'search query', 'score', 'phrase', 'AND', 'jieba');
 
       const sql = qb.toString();
 
@@ -810,6 +810,363 @@ describe('QueryBuilder', () => {
       expect(sql).toContain('FROM "users" "u"');
       expect(sql).toContain('INNER JOIN "orders" "o"');
       expect(sql).toContain('LEFT JOIN "payments" "p"');
+    });
+  });
+
+  // =============================================================================
+  // Additional edge cases and boundary conditions
+  // =============================================================================
+
+  describe('Edge cases and boundary conditions', () => {
+    describe('multiple orderBy calls behavior', () => {
+      it('should override previous orderBy when called multiple times', () => {
+        const qb = new QueryBuilder(mockConnection, 'test_table');
+        qb.select('*').orderBy('created_at', 'asc').orderBy('updated_at', 'desc');
+
+        const sql = qb.toString();
+
+        // Second call should override first
+        expect(sql).toContain('ORDER BY updated_at DESC');
+        expect(sql).not.toContain('created_at');
+      });
+
+      it('should use last orderBy direction', () => {
+        const qb = new QueryBuilder(mockConnection, 'test_table');
+        qb.select('*').orderBy('name', 'asc').orderBy('name', 'desc');
+
+        const sql = qb.toString();
+
+        expect(sql).toContain('ORDER BY name DESC');
+      });
+    });
+
+    describe('empty where conditions', () => {
+      it('should handle where with empty string', () => {
+        const qb = new QueryBuilder(mockConnection, 'test_table');
+        qb.select('*').where('');
+
+        const sql = qb.toString();
+
+        // Empty string still adds WHERE clause
+        expect(sql).toContain('WHERE ');
+      });
+
+      it('should handle FilterExpression with empty condition', () => {
+        const qb = new QueryBuilder(mockConnection, 'test_table');
+        const filter = new FilterExpression('');
+        qb.select('*').where(filter);
+
+        const sql = qb.toString();
+
+        expect(sql).toContain('WHERE');
+      });
+    });
+
+    describe('selectTokenize and selectTextSearch combined', () => {
+      it('should support both selectTokenize and selectTextSearch in same query', () => {
+        const qb = new QueryBuilder(mockConnection, 'test_table');
+        qb.selectTokenize('content', undefined, 'tokens', 'jieba')
+          .selectTextSearch('content', 'search query', 'score');
+
+        const sql = qb.toString();
+
+        expect(sql).toContain('TOKENIZE');
+        expect(sql).toContain('TEXT_SEARCH');
+        expect(sql).toContain('"tokens"');
+        expect(sql).toContain('"score"');
+      });
+
+      it('should support select with both tokenize and text search and regular columns', () => {
+        const qb = new QueryBuilder(mockConnection, 'test_table');
+        qb.select(['id', 'name'])
+          .selectTokenize('content', undefined, 'tokens')
+          .selectTextSearch('content', 'query', 'relevance');
+
+        const sql = qb.toString();
+
+        expect(sql).toContain('id, name');
+        expect(sql).toContain('TOKENIZE');
+        expect(sql).toContain('TEXT_SEARCH');
+      });
+    });
+
+    describe('complex JOIN chain combinations', () => {
+      it('should support all join types in single query', () => {
+        const qb = new QueryBuilder(mockConnection, 'users', 'u');
+        qb.select('*')
+          .innerJoin('orders', 'u.id = o.user_id', 'o')
+          .leftJoin('payments', 'o.id = p.order_id', 'p')
+          .rightJoin('refunds', 'p.id = r.payment_id', 'r')
+          .fullJoin('logs', 'u.id = l.user_id', 'l');
+
+        const sql = qb.toString();
+
+        expect(sql).toContain('INNER JOIN');
+        expect(sql).toContain('LEFT JOIN');
+        expect(sql).toContain('RIGHT JOIN');
+        expect(sql).toContain('FULL JOIN');
+      });
+
+      it('should support multiple joins with same table using different aliases', () => {
+        const qb = new QueryBuilder(mockConnection, 'users', 'u');
+        qb.select('*')
+          .innerJoin('addresses', 'u.billing_addr_id = b.id', 'b')
+          .innerJoin('addresses', 'u.shipping_addr_id = s.id', 's');
+
+        const sql = qb.toString();
+
+        expect(sql).toContain('"addresses" "b"');
+        expect(sql).toContain('"addresses" "s"');
+      });
+
+      it('should support join with FilterExpression condition', () => {
+        const qb = new QueryBuilder(mockConnection, 'users');
+        const condition = Filter('users.id = orders.user_id AND orders.status = 1');
+        qb.select('*').innerJoin('orders', condition);
+
+        const sql = qb.toString();
+
+        expect(sql).toContain('INNER JOIN');
+        expect(sql).toContain('ON users.id = orders.user_id AND orders.status = 1');
+      });
+
+      it('should support cross join followed by inner join', () => {
+        const qb = new QueryBuilder(mockConnection, 'table_a', 'a');
+        qb.select('*')
+          .crossJoin('table_b', 'b')
+          .innerJoin('table_c', 'a.id = c.a_id', 'c');
+
+        const sql = qb.toString();
+
+        expect(sql).toContain('CROSS JOIN "table_b" "b"');
+        expect(sql).toContain('INNER JOIN "table_c" "c"');
+      });
+    });
+
+    describe('large limit and offset values', () => {
+      it('should handle very large limit', () => {
+        const qb = new QueryBuilder(mockConnection, 'test_table');
+        qb.select('*').limit(1000000);
+
+        const sql = qb.toString();
+
+        expect(sql).toContain('LIMIT 1000000');
+      });
+
+      it('should handle very large offset', () => {
+        const qb = new QueryBuilder(mockConnection, 'test_table');
+        qb.select('*').offset(999999999);
+
+        const sql = qb.toString();
+
+        expect(sql).toContain('OFFSET 999999999');
+      });
+
+      it('should handle both large limit and offset', () => {
+        const qb = new QueryBuilder(mockConnection, 'test_table');
+        qb.select('*').limit(10000).offset(50000);
+
+        const sql = qb.toString();
+
+        expect(sql).toContain('LIMIT 10000 OFFSET 50000');
+      });
+    });
+
+    describe('distance filters combination', () => {
+      it('should use minDistance filter', () => {
+        const qb = new QueryBuilder(mockConnection, 'test_table');
+        qb.select('*').setDistanceColumn('distance').minDistance(0.3);
+
+        const sql = qb.toString();
+
+        expect(sql).toContain('>= 0.3');
+        expect(sql).toContain('SELECT * FROM (SELECT');
+      });
+
+      it('should override distance filter when called multiple times', () => {
+        const qb = new QueryBuilder(mockConnection, 'test_table');
+        qb.select('*')
+          .setDistanceColumn('distance')
+          .minDistance(0.2)
+          .maxDistance(0.9);
+
+        const sql = qb.toString();
+
+        // Last call should override
+        expect(sql).toContain('<= 0.9');
+        expect(sql).not.toContain('>= 0.2');
+      });
+
+      it('should handle zero distance threshold', () => {
+        const qb = new QueryBuilder(mockConnection, 'test_table');
+        qb.select('*').setDistanceColumn('dist').minDistance(0);
+
+        const sql = qb.toString();
+
+        expect(sql).toContain('>= 0');
+      });
+    });
+
+    describe('complex query combinations', () => {
+      it('should handle all clauses together', () => {
+        const qb = new QueryBuilder(mockConnection, 'products', 'p');
+        qb.select({ id: 'product_id', name: 'product_name', price: null })
+          .innerJoin('categories', 'p.category_id = c.id', 'c')
+          .leftJoin('reviews', 'p.id = r.product_id', 'r')
+          .where('p.active = true')
+          .andWhere('p.price > 0')
+          .orWhere('p.featured = true')
+          .groupBy('p.category_id')
+          .orderBy('p.created_at', 'desc')
+          .limit(100)
+          .offset(0);
+
+        const sql = qb.toString();
+
+        expect(sql).toContain('SELECT id AS "product_id"');
+        expect(sql).toContain('FROM "products" "p"');
+        expect(sql).toContain('INNER JOIN "categories" "c"');
+        expect(sql).toContain('LEFT JOIN "reviews" "r"');
+        expect(sql).toContain('WHERE p.active = true AND');
+        expect(sql).toContain('p.price > 0 OR');
+        expect(sql).toContain('p.featured = true');
+        expect(sql).toContain('GROUP BY p.category_id');
+        expect(sql).toContain('ORDER BY p.created_at DESC');
+        expect(sql).toContain('LIMIT 100 OFFSET 0');
+      });
+
+      it('should support text search with filters and joins', () => {
+        const qb = new QueryBuilder(mockConnection, 'articles', 'a');
+        qb.select(['a.id', 'a.title'])
+          .selectTextSearch('a.content', 'important topic', 'relevance')
+          .innerJoin('authors', 'a.author_id = au.id', 'au')
+          .where('a.published = true')
+          .whereTextSearch('a.content', 'important topic', 0.5)
+          .orderBy('relevance', 'desc')
+          .limit(20);
+
+        const sql = qb.toString();
+
+        expect(sql).toContain('a.id, a.title');
+        expect(sql).toContain('TEXT_SEARCH');
+        expect(sql).toContain('"relevance"');
+        expect(sql).toContain('INNER JOIN');
+        expect(sql).toContain('> 0.5');
+      });
+    });
+
+    describe('special characters in queries', () => {
+      it('should handle special characters in where conditions', () => {
+        const qb = new QueryBuilder(mockConnection, 'test_table');
+        qb.select('*').where("name = 'O''Brien'"); // Escaped single quote
+
+        const sql = qb.toString();
+
+        expect(sql).toContain("O''Brien");
+      });
+
+      it('should handle unicode in where conditions', () => {
+        const qb = new QueryBuilder(mockConnection, 'test_table');
+        qb.select('*').where("name = '中文测试'");
+
+        const sql = qb.toString();
+
+        expect(sql).toContain('中文测试');
+      });
+    });
+
+    describe('text search with all options', () => {
+      it('should support text search with all parameters', () => {
+        const qb = new QueryBuilder(mockConnection, 'test_table');
+        qb.selectTextSearch(
+          'content',
+          'search terms',
+          'score',
+          'phrase',
+          'AND',
+          'ik',
+          { mode: 'smart' }
+        );
+
+        const sql = qb.toString();
+
+        expect(sql).toContain('TEXT_SEARCH');
+      });
+
+      it('should support tokenize with all parameters', () => {
+        const qb = new QueryBuilder(mockConnection, 'test_table');
+        qb.selectTokenize(
+          'content',
+          undefined,
+          'tokens',
+          'ik',
+          { mode: 'smart' }
+        );
+
+        const sql = qb.toString();
+
+        expect(sql).toContain('TOKENIZE');
+      });
+    });
+
+    describe('query execution edge cases', () => {
+      it('should call connection.execute on submit', async () => {
+        const qb = new QueryBuilder(mockConnection, 'test_table');
+        qb.select('*').where('id = 1');
+
+        await qb.submit();
+
+        expect(mockConnection.execute).toHaveBeenCalledWith(
+          expect.stringContaining('WHERE id = 1')
+        );
+      });
+
+      it('should call connection.fetchone with generated SQL', async () => {
+        const qb = new QueryBuilder(mockConnection, 'test_table');
+        qb.select(['id']).where('id = 1').limit(1);
+
+        await qb.fetchone();
+
+        expect(mockConnection.fetchone).toHaveBeenCalledWith(
+          expect.stringContaining('LIMIT 1')
+        );
+      });
+
+      it('should preserve result columns after fetchall', async () => {
+        const qb = new QueryBuilder(mockConnection, 'test_table');
+        qb.select(['id', 'name']);
+
+        await qb.fetchall();
+
+        expect(qb.getResultColumns()).toEqual(['id', 'name']);
+      });
+    });
+
+    describe('groupBy edge cases', () => {
+      it('should support groupBy with aggregate functions', () => {
+        const qb = new QueryBuilder(mockConnection, 'orders');
+        qb.select(['customer_id', 'COUNT(*) as order_count', 'SUM(total) as total_spent'])
+          .groupBy('customer_id');
+
+        const sql = qb.toString();
+
+        expect(sql).toContain('COUNT(*)'); 
+        expect(sql).toContain('SUM(total)');
+        expect(sql).toContain('GROUP BY customer_id');
+      });
+
+      it('should override groupBy when called multiple times', () => {
+        const qb = new QueryBuilder(mockConnection, 'test_table');
+        qb.select(['category', 'COUNT(*)'])
+          .groupBy('category')
+          .groupBy('subcategory');
+
+        const sql = qb.toString();
+
+        // Second call should override first
+        expect(sql).toContain('GROUP BY subcategory');
+        expect(sql.match(/GROUP BY/g)?.length).toBe(1);
+      });
     });
   });
 });

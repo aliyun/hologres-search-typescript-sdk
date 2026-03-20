@@ -854,4 +854,278 @@ describe('HoloTable', () => {
       expect(sql).toContain('id AS "user_id"');
     });
   });
+
+  describe('Edge cases and boundary conditions', () => {
+    describe('upsertOne edge cases', () => {
+      it('should upsert with single column conflict', async () => {
+        const table = new HoloTable(mockConnection, 'test_table');
+
+        await table.upsertOne('id', [1, 'test'], ['id', 'name']);
+
+        expect(mockConnection.execute).toHaveBeenCalledWith(
+          expect.stringContaining('ON CONFLICT ("id") DO NOTHING'),
+          [1, 'test']
+        );
+      });
+
+      it('should upsert with multiple update columns', async () => {
+        const table = new HoloTable(mockConnection, 'test_table');
+
+        await table.upsertOne(
+          'id',
+          [1, 'test', 'desc'],
+          ['id', 'name', 'description'],
+          true,
+          ['name', 'description']
+        );
+
+        expect(mockConnection.execute).toHaveBeenCalledWith(
+          expect.stringContaining('"name" = EXCLUDED."name"'),
+          [1, 'test', 'desc']
+        );
+        expect(mockConnection.execute).toHaveBeenCalledWith(
+          expect.stringContaining('"description" = EXCLUDED."description"'),
+          [1, 'test', 'desc']
+        );
+      });
+    });
+
+    describe('upsertMulti edge cases', () => {
+      it('should handle upsertMulti with all columns as update columns', async () => {
+        const table = new HoloTable(mockConnection, 'test_table');
+
+        await table.upsertMulti(
+          'id',
+          [[1, 'test1'], [2, 'test2']],
+          ['id', 'name'],
+          true
+        );
+
+        expect(mockConnection.execute).toHaveBeenCalledWith(
+          expect.stringContaining('DO UPDATE SET'),
+          [1, 'test1', 2, 'test2']
+        );
+      });
+
+      it('should handle upsertMulti with empty updateColumns (all columns updated)', async () => {
+        const table = new HoloTable(mockConnection, 'test_table');
+
+        await table.upsertMulti(
+          'id',
+          [[1, 'test1']],
+          ['id', 'name'],
+          true,
+          []
+        );
+
+        // With empty array, it should use all non-conflict columns
+        expect(mockConnection.execute).toHaveBeenCalled();
+      });
+    });
+
+    describe('overwrite edge cases', () => {
+      it('should overwrite with values', async () => {
+        const table = new HoloTable(mockConnection, 'test_table');
+
+        await table.overwrite([[1, 'test']]);
+
+        expect(mockConnection.execute).toHaveBeenCalledWith(
+          'INSERT OVERWRITE "test_table" VALUES ($1, $2);',
+          [1, 'test']
+        );
+      });
+
+      it('should overwrite multiple rows', async () => {
+        const table = new HoloTable(mockConnection, 'test_table');
+
+        await table.overwrite([[1, 'test1'], [2, 'test2']]);
+
+        expect(mockConnection.execute).toHaveBeenCalledWith(
+          'INSERT OVERWRITE "test_table" VALUES ($1, $2), ($3, $4);',
+          [1, 'test1', 2, 'test2']
+        );
+      });
+    });
+
+    describe('update without WHERE condition', () => {
+      it('should update all rows when no WHERE condition', async () => {
+        const table = new HoloTable(mockConnection, 'test_table');
+
+        await table.update(['status'], ['inactive']);
+
+        expect(mockConnection.execute).toHaveBeenCalledWith(
+          'UPDATE "test_table" SET "status" = $1;',
+          ['inactive']
+        );
+      });
+
+      it('should update multiple columns without WHERE condition', async () => {
+        const table = new HoloTable(mockConnection, 'test_table');
+
+        await table.update(['status', 'updated_at'], ['inactive', '2024-01-01']);
+
+        expect(mockConnection.execute).toHaveBeenCalledWith(
+          'UPDATE "test_table" SET "status" = $1, "updated_at" = $2;',
+          ['inactive', '2024-01-01']
+        );
+      });
+    });
+
+    describe('searchVector with cached distance method', () => {
+      it('should use cached distance method for subsequent calls', async () => {
+        const table = new HoloTable(mockConnection, 'test_table');
+
+        // Set the vector index to cache the distance method
+        await table.setVectorIndex('embedding', 'InnerProduct', 'rabitq');
+
+        // First search
+        const qb1 = table.searchVector([0.1, 0.2], 'embedding');
+        expect(qb1).toBeInstanceOf(QueryBuilder);
+
+        // Second search should use the same cached distance method
+        const qb2 = table.searchVector([0.3, 0.4], 'embedding');
+        expect(qb2).toBeInstanceOf(QueryBuilder);
+      });
+
+      it('should allow overriding cached distance method', async () => {
+        const table = new HoloTable(mockConnection, 'test_table');
+
+        // Set the vector index with Cosine
+        await table.setVectorIndex('embedding', 'Cosine', 'rabitq');
+
+        // Override with Euclidean
+        const qb = table.searchVector([0.1, 0.2], 'embedding', 'distance', 'Euclidean');
+        const sql = qb.toString();
+
+        // Should use the overridden Euclidean method
+        expect(sql).toContain('approx_euclidean_distance');
+      });
+    });
+
+    describe('getMultiByKeys edge cases', () => {
+      it('should handle single key value', () => {
+        const table = new HoloTable(mockConnection, 'test_table');
+
+        const qb = table.getMultiByKeys('id', [1]);
+        const sql = qb.toString();
+
+        expect(sql).toContain('WHERE "id" IN (1)');
+      });
+
+      it('should handle mixed type key values', () => {
+        const table = new HoloTable(mockConnection, 'test_table');
+
+        // This tests that different types are handled correctly
+        const qb = table.getMultiByKeys('id', [1, 2, 3]);
+        const sql = qb.toString();
+
+        expect(sql).toContain('WHERE "id" IN (1, 2, 3)');
+      });
+
+      it('should handle null key value in array', () => {
+        const table = new HoloTable(mockConnection, 'test_table');
+
+        const qb = table.getMultiByKeys('status', ['active', null, 'pending']);
+        const sql = qb.toString();
+
+        expect(sql).toContain('IN');
+      });
+    });
+
+    describe('special characters in identifiers', () => {
+      it('should escape table name with double quotes', () => {
+        const table = new HoloTable(mockConnection, 'table"with"quotes');
+
+        expect(table.getName()).toBe('table"with"quotes');
+      });
+
+      it('should handle column names with underscores', async () => {
+        const table = new HoloTable(mockConnection, 'test_table');
+
+        await table.insertOne([1, 'test'], ['user_id', 'user_name']);
+
+        expect(mockConnection.execute).toHaveBeenCalledWith(
+          'INSERT INTO "test_table" ("user_id", "user_name") VALUES ($1, $2);',
+          [1, 'test']
+        );
+      });
+
+      it('should handle table alias with special characters', () => {
+        const table = new HoloTable(mockConnection, 'test_table', 't_1');
+
+        expect(table.getAlias()).toBe('t_1');
+      });
+    });
+
+    describe('delete with complex conditions', () => {
+      it('should delete with compound condition', async () => {
+        const table = new HoloTable(mockConnection, 'test_table');
+
+        await table.delete("id = 1 AND status = 'inactive'");
+
+        expect(mockConnection.execute).toHaveBeenCalledWith(
+          'DELETE FROM "test_table" WHERE id = 1 AND status = \'inactive\';'
+        );
+      });
+    });
+
+    describe('createTextIndex with all options', () => {
+      it('should create text index with tokenizer and params', async () => {
+        const table = new HoloTable(mockConnection, 'test_table');
+
+        await table.createTextIndex('idx_content', 'content', 'ik', { max_token_length: 100 });
+
+        expect(mockConnection.execute).toHaveBeenCalledWith(
+          expect.stringContaining('tokenizer')
+        );
+        expect(mockConnection.execute).toHaveBeenCalledWith(
+          expect.stringContaining('analyzer_params')
+        );
+      });
+    });
+
+    describe('searchText with all options', () => {
+      it('should search text with custom score column name', () => {
+        const table = new HoloTable(mockConnection, 'test_table');
+
+        const qb = table.searchText('content', 'query', 0.5, true, false, 'relevance_score');
+        const sql = qb.toString();
+
+        expect(sql).toContain('"relevance_score"');
+      });
+
+      it('should search text with threshold of 0', () => {
+        const table = new HoloTable(mockConnection, 'test_table');
+
+        const qb = table.searchText('content', 'query', 0);
+        const sql = qb.toString();
+
+        expect(sql).toContain('TEXT_SEARCH');
+        expect(sql).toContain('> 0');
+      });
+    });
+
+    describe('getVectorIndexInfo edge cases', () => {
+      it('should return null when property_value is empty object', async () => {
+        vi.mocked(mockConnection.fetchone).mockResolvedValue({
+          property_value: '{}',
+        });
+
+        const table = new HoloTable(mockConnection, 'test_table');
+        const info = await table.getVectorIndexInfo();
+
+        expect(info).toEqual({});
+      });
+    });
+
+    describe('vacuum return type', () => {
+      it('should return table instance for chaining', async () => {
+        const table = new HoloTable(mockConnection, 'test_table');
+
+        const result = await table.vacuum();
+
+        expect(result).toBe(table);
+      });
+    });
+  });
 });

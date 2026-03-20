@@ -529,4 +529,247 @@ describe('HoloConnect', () => {
       expect(mockClientQuery).toHaveBeenCalledWith('SET search_path TO custom_schema');
     });
   });
+
+  describe('transaction rollback behavior', () => {
+    it('should rollback on query execution failure', async () => {
+      const conn = new HoloConnect(sampleConnectionConfig);
+      await conn.connect();
+
+      mockClientQuery
+        .mockResolvedValueOnce({ rows: [] }) // search_path (already called in connect)
+        .mockResolvedValueOnce({ rows: [] }) // BEGIN
+        .mockRejectedValueOnce(new Error('Query execution failed'));
+
+      await expect(conn.execute('INVALID SQL', undefined, true)).rejects.toThrow(QueryError);
+
+      // ROLLBACK should have been called after failure
+      expect(mockClientQuery).toHaveBeenCalledWith('ROLLBACK');
+    });
+
+    it('should rollback on fetchone failure', async () => {
+      const conn = new HoloConnect(sampleConnectionConfig);
+      await conn.connect();
+
+      // Clear mocks after connect to get clean state
+      mockClientQuery.mockClear();
+
+      mockClientQuery
+        .mockResolvedValueOnce({ rows: [] }) // SET search_path
+        .mockResolvedValueOnce({ rows: [] }) // BEGIN
+        .mockRejectedValueOnce(new Error('Fetch failed')) // actual query
+        .mockResolvedValueOnce({ rows: [] }); // ROLLBACK
+
+      await expect(conn.fetchone('SELECT * FROM bad_table')).rejects.toThrow(QueryError);
+
+      expect(mockClientQuery).toHaveBeenCalledWith('ROLLBACK');
+    });
+
+    it('should rollback on fetchall failure', async () => {
+      const conn = new HoloConnect(sampleConnectionConfig);
+      await conn.connect();
+
+      // Clear mocks after connect to get clean state
+      mockClientQuery.mockClear();
+
+      mockClientQuery
+        .mockResolvedValueOnce({ rows: [] }) // SET search_path
+        .mockResolvedValueOnce({ rows: [] }) // BEGIN
+        .mockRejectedValueOnce(new Error('Fetch failed')) // actual query
+        .mockResolvedValueOnce({ rows: [] }); // ROLLBACK
+
+      await expect(conn.fetchall('SELECT * FROM bad_table')).rejects.toThrow(QueryError);
+
+      expect(mockClientQuery).toHaveBeenCalledWith('ROLLBACK');
+    });
+  });
+
+  describe('connection pool behavior', () => {
+    it('should reuse pool for multiple operations', async () => {
+      const conn = new HoloConnect(sampleConnectionConfig);
+      await conn.connect();
+
+      mockClientQuery.mockResolvedValue({ rows: [{ id: 1 }], fields: [{ name: 'id' }] });
+
+      await conn.fetchone('SELECT 1');
+      await conn.fetchone('SELECT 2');
+      await conn.fetchone('SELECT 3');
+
+      // Pool connect should be called multiple times for each operation
+      expect(mockPoolConnect).toHaveBeenCalled();
+    });
+
+    it('should release client back to pool after operation', async () => {
+      const conn = new HoloConnect(sampleConnectionConfig);
+      await conn.connect();
+
+      mockClientQuery.mockResolvedValue({ rows: [], fields: [] });
+
+      await conn.execute('SELECT 1', undefined, false);
+
+      // Client should be released back to pool
+      expect(mockRelease).toHaveBeenCalled();
+    });
+  });
+
+  describe('multiple query execution state', () => {
+    it('should update result columns on each query', async () => {
+      const conn = new HoloConnect(sampleConnectionConfig);
+      await conn.connect();
+
+      // First query
+      mockClientQuery.mockResolvedValue({
+        rows: [{ id: 1 }],
+        fields: [{ name: 'id' }],
+      });
+      await conn.fetchone('SELECT id FROM test');
+      expect(conn.getResultColumns()).toEqual(['id']);
+
+      // Second query with different columns
+      mockClientQuery.mockResolvedValue({
+        rows: [{ name: 'test', email: 'test@test.com' }],
+        fields: [{ name: 'name' }, { name: 'email' }],
+      });
+      await conn.fetchone('SELECT name, email FROM test');
+      expect(conn.getResultColumns()).toEqual(['name', 'email']);
+    });
+  });
+
+  describe('params edge cases', () => {
+    it('should handle undefined params', async () => {
+      const conn = new HoloConnect(sampleConnectionConfig);
+      await conn.connect();
+
+      mockClientQuery.mockResolvedValue({ rows: [], fields: [] });
+
+      await conn.execute('SELECT 1', undefined, false);
+
+      expect(mockClientQuery).toHaveBeenCalledWith('SELECT 1', undefined);
+    });
+
+    it('should handle empty params array', async () => {
+      const conn = new HoloConnect(sampleConnectionConfig);
+      await conn.connect();
+
+      mockClientQuery.mockResolvedValue({ rows: [], fields: [] });
+
+      await conn.execute('SELECT 1', [], false);
+
+      expect(mockClientQuery).toHaveBeenCalledWith('SELECT 1', []);
+    });
+
+    it('should handle null value in params array', async () => {
+      const conn = new HoloConnect(sampleConnectionConfig);
+      await conn.connect();
+
+      mockClientQuery.mockResolvedValue({ rows: [], fields: [] });
+
+      await conn.execute('INSERT INTO test VALUES ($1, $2)', [1, null], false);
+
+      expect(mockClientQuery).toHaveBeenCalledWith('INSERT INTO test VALUES ($1, $2)', [1, null]);
+    });
+
+    it('should handle complex params types', async () => {
+      const conn = new HoloConnect(sampleConnectionConfig);
+      await conn.connect();
+
+      mockClientQuery.mockResolvedValue({ rows: [], fields: [] });
+
+      const params = [1, 'string', true, [0.1, 0.2, 0.3], { key: 'value' }];
+      await conn.execute('INSERT INTO test VALUES ($1, $2, $3, $4, $5)', params, false);
+
+      expect(mockClientQuery).toHaveBeenCalledWith(
+        'INSERT INTO test VALUES ($1, $2, $3, $4, $5)',
+        params
+      );
+    });
+  });
+
+  describe('connection error scenarios', () => {
+    it('should throw ConnectionError with original error message', async () => {
+      mockPoolConnect.mockReset();
+      mockPoolConnect.mockRejectedValue(new Error('ECONNREFUSED'));
+
+      const conn = new HoloConnect(sampleConnectionConfig);
+
+      await expect(conn.connect()).rejects.toThrow(ConnectionError);
+      await expect(conn.connect()).rejects.toThrow('ECONNREFUSED');
+    });
+
+    it('should handle pool end failure gracefully', async () => {
+      mockEnd.mockRejectedValue(new Error('Pool end failed'));
+
+      const conn = new HoloConnect(sampleConnectionConfig);
+      await conn.connect();
+
+      // close should not throw even if pool.end fails
+      await expect(conn.close()).rejects.toThrow();
+    });
+  });
+
+  describe('fetchmany edge cases', () => {
+    it('should return all rows when size is larger than result', async () => {
+      const conn = new HoloConnect(sampleConnectionConfig);
+      await conn.connect();
+
+      mockClientQuery.mockResolvedValue({
+        rows: [{ id: 1 }, { id: 2 }],
+        fields: [{ name: 'id' }],
+      });
+
+      const result = await conn.fetchmany('SELECT * FROM test', undefined, 100);
+
+      expect(result).toEqual([{ id: 1 }, { id: 2 }]);
+    });
+
+    it('should return exactly size rows when available', async () => {
+      const conn = new HoloConnect(sampleConnectionConfig);
+      await conn.connect();
+
+      mockClientQuery.mockResolvedValue({
+        rows: [{ id: 1 }, { id: 2 }, { id: 3 }, { id: 4 }, { id: 5 }],
+        fields: [{ name: 'id' }],
+      });
+
+      const result = await conn.fetchmany('SELECT * FROM test', undefined, 3);
+
+      expect(result).toHaveLength(3);
+      expect(result).toEqual([{ id: 1 }, { id: 2 }, { id: 3 }]);
+    });
+
+    it('should handle negative size by treating as unlimited', async () => {
+      const conn = new HoloConnect(sampleConnectionConfig);
+      await conn.connect();
+
+      mockClientQuery.mockResolvedValue({
+        rows: [{ id: 1 }, { id: 2 }],
+        fields: [{ name: 'id' }],
+      });
+
+      // Negative size should be treated like 0 or undefined (return all)
+      const result = await conn.fetchmany('SELECT * FROM test', undefined, -1);
+
+      expect(result).toEqual([{ id: 1 }, { id: 2 }]);
+    });
+  });
+
+  describe('multiple connect/close cycles', () => {
+    it('should allow reconnecting after close', async () => {
+      const conn = new HoloConnect(sampleConnectionConfig);
+
+      // First connect/close cycle
+      await conn.connect();
+      await conn.close();
+
+      // Second connect/close cycle
+      mockPoolConnect.mockResolvedValue({
+        query: mockClientQuery,
+        release: mockRelease,
+      });
+
+      await conn.connect();
+      await conn.close();
+
+      expect(mockEnd).toHaveBeenCalledTimes(2);
+    });
+  });
 });

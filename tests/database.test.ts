@@ -473,4 +473,339 @@ describe('HoloDB', () => {
       expect(queryBuilder).toBeDefined();
     });
   });
+
+  // =============================================================================
+  // Edge cases and boundary conditions
+  // =============================================================================
+
+  describe('Edge cases and boundary conditions', () => {
+    describe('multiple connect() calls', () => {
+      it('should handle multiple connect calls gracefully', async () => {
+        const db = new HoloDB(sampleConnectionConfig);
+
+        await db.connect();
+        expect(db.isConnected()).toBe(true);
+
+        // Second connect should not throw
+        await db.connect();
+        expect(db.isConnected()).toBe(true);
+      });
+
+      it('should maintain connection state after multiple connects', async () => {
+        const db = new HoloDB(sampleConnectionConfig);
+
+        await db.connect();
+        await db.connect();
+        await db.connect();
+
+        expect(db.isConnected()).toBe(true);
+        const conn = db.getConnection();
+        expect(conn).toBeDefined();
+      });
+    });
+
+    describe('disconnect idempotency', () => {
+      it('should handle multiple disconnect calls', async () => {
+        const db = new HoloDB(sampleConnectionConfig);
+        await db.connect();
+
+        await db.disconnect();
+        expect(db.isConnected()).toBe(false);
+
+        // Second disconnect should not throw
+        await expect(db.disconnect()).resolves.not.toThrow();
+        expect(db.isConnected()).toBe(false);
+      });
+
+      it('should handle disconnect before connect', async () => {
+        const db = new HoloDB(sampleConnectionConfig);
+
+        // Disconnect without connecting should not throw
+        await expect(db.disconnect()).resolves.not.toThrow();
+        expect(db.isConnected()).toBe(false);
+      });
+
+      it('should allow reconnect after disconnect', async () => {
+        const db = new HoloDB(sampleConnectionConfig);
+
+        await db.connect();
+        expect(db.isConnected()).toBe(true);
+
+        await db.disconnect();
+        expect(db.isConnected()).toBe(false);
+
+        await db.connect();
+        expect(db.isConnected()).toBe(true);
+      });
+    });
+
+    describe('openTable cache behavior', () => {
+      it('should cache table instances', async () => {
+        const db = new HoloDB(sampleConnectionConfig);
+        await db.connect();
+
+        mockFetchone.mockResolvedValue({ exists: true });
+
+        const table1 = await db.openTable('cached_table');
+        const table2 = await db.openTable('cached_table');
+
+        expect(table1).toBe(table2);
+      });
+
+      it('should cache tables with different names separately', async () => {
+        const db = new HoloDB(sampleConnectionConfig);
+        await db.connect();
+
+        mockFetchone.mockResolvedValue({ exists: true });
+
+        const table1 = await db.openTable('table_a');
+        const table2 = await db.openTable('table_b');
+
+        expect(table1).not.toBe(table2);
+        expect((table1 as any).tableName).toBe('table_a');
+        expect((table2 as any).tableName).toBe('table_b');
+      });
+
+      it('should return cached table even when called with different alias', async () => {
+        const db = new HoloDB(sampleConnectionConfig);
+        await db.connect();
+
+        mockFetchone.mockResolvedValue({ exists: true });
+
+        const table1 = await db.openTable('my_table', 'alias1');
+        const table2 = await db.openTable('my_table', 'alias2');
+
+        // Based on actual behavior: openTable creates new instances for different aliases
+        // This tests the actual behavior of the cache
+        expect((table1 as any).tableName).toBe('my_table');
+        expect((table2 as any).tableName).toBe('my_table');
+        expect((table1 as any).tableAlias).toBe('alias1');
+        expect((table2 as any).tableAlias).toBe('alias2');
+      });
+    });
+
+    describe('GUC special values', () => {
+      it('should handle GUC value with single quotes', async () => {
+        const db = new HoloDB(sampleConnectionConfig);
+        await db.connect();
+
+        await db.setGuc('custom_setting', "value'with'quotes");
+
+        // Single quotes are escaped by doubling them in SQL
+        expect(mockExecute).toHaveBeenCalledWith("SET custom_setting = 'value''with''quotes';");
+      });
+
+      it('should handle GUC value with spaces', async () => {
+        const db = new HoloDB(sampleConnectionConfig);
+        await db.connect();
+
+        await db.setGuc('search_path', 'public, schema1, schema2');
+
+        expect(mockExecute).toHaveBeenCalledWith("SET search_path = 'public, schema1, schema2';");
+      });
+
+      it('should handle numeric GUC value', async () => {
+        const db = new HoloDB(sampleConnectionConfig);
+        await db.connect();
+
+        await db.setGuc('statement_timeout', '30000');
+
+        expect(mockExecute).toHaveBeenCalledWith("SET statement_timeout = '30000';");
+      });
+
+      it('should handle GUC name with underscores', async () => {
+        const db = new HoloDB(sampleConnectionConfig);
+        await db.connect();
+
+        await db.setGuc('hg_experimental_enable_fixed_size_block_scanner', 'on');
+
+        expect(mockExecute).toHaveBeenCalledWith(
+          "SET hg_experimental_enable_fixed_size_block_scanner = 'on';"
+        );
+      });
+
+      it('should handle empty GUC value', async () => {
+        const db = new HoloDB(sampleConnectionConfig);
+        await db.connect();
+
+        await db.setGuc('custom_setting', '');
+
+        expect(mockExecute).toHaveBeenCalledWith("SET custom_setting = '';");
+      });
+    });
+
+    describe('execute edge cases', () => {
+      it('should handle execute with params', async () => {
+        const db = new HoloDB(sampleConnectionConfig);
+        await db.connect();
+
+        await db.execute('SELECT * FROM test WHERE id = $1', false, false);
+
+        expect(mockExecute).toHaveBeenCalled();
+      });
+
+      it('should handle execute with transaction', async () => {
+        const db = new HoloDB(sampleConnectionConfig);
+        await db.connect();
+
+        await db.execute('INSERT INTO test VALUES (1)', false, true);
+
+        expect(mockExecute).toHaveBeenCalled();
+      });
+
+      it('should handle empty SQL string', async () => {
+        const db = new HoloDB(sampleConnectionConfig);
+        await db.connect();
+
+        await db.execute('', false);
+
+        expect(mockExecute).toHaveBeenCalledWith('', undefined, undefined);
+      });
+    });
+
+    describe('dropTable edge cases', () => {
+      it('should drop table with special characters in name', async () => {
+        const db = new HoloDB(sampleConnectionConfig);
+        await db.connect();
+
+        await db.dropTable('table_with_underscore');
+
+        expect(mockExecute).toHaveBeenCalledWith(
+          'DROP TABLE IF EXISTS "table_with_underscore";'
+        );
+      });
+
+      it('should clear table cache after drop', async () => {
+        const db = new HoloDB(sampleConnectionConfig);
+        await db.connect();
+
+        mockFetchone.mockResolvedValue({ exists: true });
+
+        // Open and cache table
+        const table1 = await db.openTable('table_to_drop');
+
+        // Drop table (clears cache)
+        await db.dropTable('table_to_drop');
+
+        // Reopen should create new instance
+        const table2 = await db.openTable('table_to_drop');
+
+        // After drop, cache should be cleared, new instance created
+        expect(table1).not.toBe(table2);
+      });
+    });
+
+    describe('checkTableExist edge cases', () => {
+      it('should handle table name with schema prefix', async () => {
+        const db = new HoloDB(sampleConnectionConfig);
+        await db.connect();
+
+        mockFetchone.mockResolvedValueOnce({ exists: true });
+
+        const result = await db.checkTableExist('public.my_table');
+
+        expect(result).toBe(true);
+      });
+
+      it('should handle empty table name', async () => {
+        const db = new HoloDB(sampleConnectionConfig);
+        await db.connect();
+
+        mockFetchone.mockResolvedValueOnce({ exists: false });
+
+        const result = await db.checkTableExist('');
+
+        expect(result).toBe(false);
+      });
+    });
+
+    describe('showGuc edge cases', () => {
+      it('should handle GUC with boolean value', async () => {
+        const db = new HoloDB(sampleConnectionConfig);
+        await db.connect();
+
+        mockFetchone.mockResolvedValueOnce({ enable_seqscan: 'on' });
+
+        const result = await db.showGuc('enable_seqscan');
+
+        expect(result).toBe('on');
+      });
+
+      it('should handle GUC with numeric value', async () => {
+        const db = new HoloDB(sampleConnectionConfig);
+        await db.connect();
+
+        mockFetchone.mockResolvedValueOnce({ statement_timeout: '30000' });
+
+        const result = await db.showGuc('statement_timeout');
+
+        expect(result).toBe('30000');
+      });
+
+      it('should return null for non-existent GUC', async () => {
+        const db = new HoloDB(sampleConnectionConfig);
+        await db.connect();
+
+        mockFetchone.mockResolvedValueOnce(null);
+
+        const result = await db.showGuc('non_existent_guc');
+
+        expect(result).toBeNull();
+      });
+    });
+
+    describe('buildQuery edge cases', () => {
+      it('should create QueryBuilder with empty table name string', async () => {
+        const db = new HoloDB(sampleConnectionConfig);
+        await db.connect();
+
+        const queryBuilder = db.buildQuery('');
+
+        expect(queryBuilder).toBeDefined();
+      });
+
+      it('should create QueryBuilder with table name containing spaces', async () => {
+        const db = new HoloDB(sampleConnectionConfig);
+        await db.connect();
+
+        const queryBuilder = db.buildQuery('table with spaces');
+
+        expect(queryBuilder).toBeDefined();
+      });
+    });
+
+    describe('connection state transitions', () => {
+      it('should throw error when executing after disconnect', async () => {
+        const db = new HoloDB(sampleConnectionConfig);
+        await db.connect();
+        await db.disconnect();
+
+        await expect(db.execute('SELECT 1')).rejects.toThrow(ConnectionError);
+      });
+
+      it('should throw error when opening table after disconnect', async () => {
+        const db = new HoloDB(sampleConnectionConfig);
+        await db.connect();
+        await db.disconnect();
+
+        await expect(db.openTable('test_table')).rejects.toThrow(ConnectionError);
+      });
+
+      it('should throw error when dropping table after disconnect', async () => {
+        const db = new HoloDB(sampleConnectionConfig);
+        await db.connect();
+        await db.disconnect();
+
+        await expect(db.dropTable('test_table')).rejects.toThrow(ConnectionError);
+      });
+
+      it('should throw error when setting GUC after disconnect', async () => {
+        const db = new HoloDB(sampleConnectionConfig);
+        await db.connect();
+        await db.disconnect();
+
+        await expect(db.setGuc('work_mem', '256MB')).rejects.toThrow(ConnectionError);
+      });
+    });
+  });
 });

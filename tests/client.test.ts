@@ -434,3 +434,189 @@ describe('connect factory function', () => {
     expect(client).toBeInstanceOf(Client);
   });
 });
+
+describe('Client edge cases and error scenarios', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  afterEach(() => {
+    vi.clearAllMocks();
+  });
+
+  describe('reconnection scenarios', () => {
+    it('should allow reconnection after disconnect', async () => {
+      const client = new Client(sampleConnectionConfig);
+      await client.connect();
+      await client.disconnect();
+
+      // Should be able to reconnect
+      const reconnected = await client.connect();
+      expect(reconnected).toBe(client);
+    });
+
+    it('should clear opened tables cache on disconnect', async () => {
+      const client = new Client(sampleConnectionConfig);
+      await client.connect();
+
+      // Open a table
+      await client.openTable('test_table');
+
+      // Disconnect
+      await client.disconnect();
+
+      // Reconnect and try to open the same table - should not use cache
+      await client.connect();
+
+      // This should work without issues
+      const table = await client.openTable('test_table');
+      expect(table).toBeDefined();
+    });
+  });
+
+  describe('insertOne/insertMulti error handling', () => {
+    it('should throw ConnectionError when insertOne without connection', async () => {
+      const client = new Client(sampleConnectionConfig);
+
+      await expect(client.insertOne('test_table', [1, 'test'])).rejects.toThrow(ConnectionError);
+      await expect(client.insertOne('test_table', [1, 'test'])).rejects.toThrow('Client not connected');
+    });
+
+    it('should throw ConnectionError when insertMulti without connection', async () => {
+      const client = new Client(sampleConnectionConfig);
+
+      await expect(client.insertMulti('test_table', [[1, 'test']])).rejects.toThrow(ConnectionError);
+      await expect(client.insertMulti('test_table', [[1, 'test']])).rejects.toThrow('Client not connected');
+    });
+  });
+
+  describe('vector index operations error handling', () => {
+    it('should throw ConnectionError when setVectorIndex without connection', async () => {
+      const client = new Client(sampleConnectionConfig);
+
+      await expect(
+        client.setVectorIndex('test_table', 'embedding', 'Cosine', 'rabitq')
+      ).rejects.toThrow(ConnectionError);
+    });
+
+    it('should throw ConnectionError when setVectorIndexes without connection', async () => {
+      const client = new Client(sampleConnectionConfig);
+
+      await expect(
+        client.setVectorIndexes('test_table', {
+          embedding: { distanceMethod: 'Cosine', baseQuantizationType: 'rabitq' },
+        })
+      ).rejects.toThrow(ConnectionError);
+    });
+
+    it('should throw ConnectionError when deleteVectorIndexes without connection', async () => {
+      const client = new Client(sampleConnectionConfig);
+
+      await expect(client.deleteVectorIndexes('test_table')).rejects.toThrow(ConnectionError);
+    });
+  });
+
+  describe('table caching mechanism', () => {
+    it('should cache opened table and return same instance', async () => {
+      const client = new Client(sampleConnectionConfig);
+      await client.connect();
+
+      const table1 = await client.openTable('cached_table');
+      const table2 = await client.openTable('cached_table');
+
+      // Both should be the same instance from cache
+      expect(table1).toBe(table2);
+    });
+
+    it('should use cached table for insertOne', async () => {
+      const client = new Client(sampleConnectionConfig);
+      await client.connect();
+
+      // First insertOne should open and cache the table
+      await client.insertOne('insert_table', [1, 'test']);
+
+      // Second insertOne should use cached table
+      await client.insertOne('insert_table', [2, 'test2']);
+
+      // If we insert to a different table, it should open a new one
+      await client.insertOne('another_table', [3, 'test3']);
+    });
+  });
+
+  describe('special characters and edge values', () => {
+    it('should handle table name with special characters', async () => {
+      const client = new Client(sampleConnectionConfig);
+      await client.connect();
+
+      // Table names with underscores and numbers are valid
+      const table = await client.openTable('test_table_123');
+      expect(table).toBeDefined();
+    });
+
+    it('should handle empty string in execute', async () => {
+      const client = new Client(sampleConnectionConfig);
+      await client.connect();
+
+      // Empty SQL string should be passed to backend
+      await client.execute('');
+    });
+
+    it('should handle null values in insert', async () => {
+      const client = new Client(sampleConnectionConfig);
+      await client.connect();
+
+      // Should handle null values in the values array
+      const result = await client.insertOne('test_table', [1, null, 'test']);
+      expect(result).toBeDefined();
+    });
+
+    it('should handle array values (for vector columns) in insert', async () => {
+      const client = new Client(sampleConnectionConfig);
+      await client.connect();
+
+      // Should handle array values (e.g., for vector columns)
+      const result = await client.insertOne('test_table', [1, [0.1, 0.2, 0.3], 'test']);
+      expect(result).toBeDefined();
+    });
+  });
+
+  describe('GUC operations edge cases', () => {
+    it('should handle GUC with special characters in value', async () => {
+      const client = new Client(sampleConnectionConfig);
+      await client.connect();
+
+      // GUC value with special characters
+      await client.setGuc('work_mem', "'256MB'");
+    });
+
+    it('should handle setGucOn at database level', async () => {
+      const client = new Client(sampleConnectionConfig);
+      await client.connect();
+
+      await client.setGucOn('enable_seqscan', true);
+    });
+
+    it('should handle setGucOff at database level', async () => {
+      const client = new Client(sampleConnectionConfig);
+      await client.connect();
+
+      await client.setGucOff('enable_seqscan', true);
+    });
+  });
+
+  describe('multiple disconnect calls', () => {
+    it('should handle multiple disconnect calls gracefully', async () => {
+      const client = new Client(sampleConnectionConfig);
+      await client.connect();
+
+      // First disconnect
+      await client.disconnect();
+
+      // Second disconnect should not throw
+      await expect(client.disconnect()).resolves.not.toThrow();
+
+      // Third disconnect should also not throw
+      await expect(client.disconnect()).resolves.not.toThrow();
+    });
+  });
+});
