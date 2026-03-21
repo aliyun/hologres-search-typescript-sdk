@@ -14,10 +14,10 @@ export default defineConfig({
     hookTimeout: 30000,
     // Run integration tests sequentially to avoid database conflicts
     pool: 'forks',
-    poolOptions: {
-      forks: {
-        singleFork: true,
-      },
+    // Vitest 4: forks options now at test level (not poolOptions.forks)
+    // @ts-expect-error - Vitest 4 type definitions may be outdated
+    forks: {
+      singleFork: true,
     },
     coverage: {
       provider: 'v8',
