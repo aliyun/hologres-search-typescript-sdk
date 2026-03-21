@@ -828,14 +828,14 @@ npm install
 ### Commands
 
 ```bash
-# Build the SDK
-npm run build
-
 # Lint code
 npm run lint
 
 # Format code
 npm run format
+
+# Build the SDK
+npm run build
 ```
 
 ### Running Tests
@@ -954,7 +954,6 @@ npm view hologres-search-sdk versions --json
 Create a git tag for the release:
 
 ```bash
-git tag -a v$(node -p "require('./package.json').version") -m "Release version $(node -p "require('./package.json').version")"
 git push origin --tags
 ```
 

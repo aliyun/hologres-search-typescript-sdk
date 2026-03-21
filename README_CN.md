@@ -829,14 +829,14 @@ npm install
 ### 常用命令
 
 ```bash
-# 构建 SDK
-npm run build
-
 # 代码检查
 npm run lint
 
 # 代码格式化
 npm run format
+
+# 构建 SDK
+npm run build
 ```
 
 ### 运行测试
@@ -937,7 +937,7 @@ npm run test:integration:watch
 
 4. **发布到 npm**
    ```bash
-   npm publish --access public
+   npm publish
    ```
 
    > **注意**：package.json 中的 `prepublishOnly` 脚本会在发布前自动执行 `npm run build`。
@@ -953,7 +953,6 @@ npm view hologres-search-sdk versions --json
 为发布版本创建 Git 标签：
 
 ```bash
-git tag -a v$(node -p "require('./package.json').version") -m "发布版本 $(node -p "require('./package.json').version")"
 git push origin --tags
 ```
 
