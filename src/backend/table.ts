@@ -742,7 +742,7 @@ export class HoloTable {
     if (distanceMethod !== undefined) {
       _distanceMethod = distanceMethod;
     } else if (this._columnDistanceMethods.has(column)) {
-      _distanceMethod = this._columnDistanceMethods.get(column)!;
+      _distanceMethod = this._columnDistanceMethods.get(column) as DistanceType;
     }
 
     // If still not found, we need to fetch it - but this is a sync method

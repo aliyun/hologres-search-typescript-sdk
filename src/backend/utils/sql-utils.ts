@@ -245,7 +245,7 @@ export function buildTokenizeSql(options: {
   const analyzerParams = buildAnalyzerParamsSql(tokenizer, tokenizerParams, filterParams);
 
   // Determine the search data: column name (unquoted) or text literal (quoted)
-  const searchData = column !== undefined ? column : quoteLiteral(text!);
+  const searchData = column !== undefined ? column : quoteLiteral(text as string);
 
   if (analyzerParams) {
     return `TOKENIZE(${searchData}, ${quoteLiteral(tokenizer)}, ${analyzerParams})`;

@@ -340,7 +340,7 @@ export class Client {
       const table = await this._ensureBackend().openTable(tableName);
       this._openedTables.set(tableName, table);
     }
-    return this._openedTables.get(tableName)!;
+    return this._openedTables.get(tableName) as HoloTable;
   }
 }
 

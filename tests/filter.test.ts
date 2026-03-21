@@ -384,6 +384,7 @@ describe('TextSearchFilter factory function', () => {
 
     const result = TextSearchFilter('content', 'search term', 0.5, {
       tokenizer: 'standard',
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
       filterParams: filterParams as any,
     });
 
@@ -403,6 +404,7 @@ describe('TextSearchFilter factory function', () => {
       operator: 'OR',
       tokenizer: 'jieba',
       tokenizerParams: { mode: 'search' },
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
       filterParams: filterParams as any,
       searchOptions: { slop: 2 },
     });

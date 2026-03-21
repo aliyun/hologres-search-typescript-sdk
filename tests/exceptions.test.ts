@@ -262,6 +262,7 @@ describe('Exception Integration', () => {
       const strRepr = exc.toString();
       expect(strRepr.startsWith('[')).toBe(true);
       expect(strRepr.includes('] ')).toBe(true);
+      // eslint-disable-next-line @typescript-eslint/no-non-null-assertion
       expect(strRepr.includes(exc.errorCode!)).toBe(true);
       expect(strRepr.includes(exc.message)).toBe(true);
     }

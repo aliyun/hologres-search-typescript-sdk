@@ -907,30 +907,12 @@ npm run test:integration:watch
 
 ### 发布检查清单
 
-1. **运行所有测试**
+1. **运行集成测试**（可选，需要数据库连接）
    ```bash
-   # 运行单元测试
-   npm test
-
-   # 运行集成测试（需要数据库连接）
    npm run test:integration
    ```
 
-2. **检查代码质量**
-   ```bash
-   # 运行代码检查
-   npm run lint
-
-   # 检查代码格式
-   npm run format:check
-   ```
-
-3. **构建项目**
-   ```bash
-   npm run build
-   ```
-
-4. **更新版本号**（如需要）
+2. **更新版本号**
    ```bash
    # 补丁版本（Bug 修复）
    npm version patch
@@ -942,7 +924,9 @@ npm run test:integration:watch
    npm version major
    ```
 
-5. **验证 npm 登录状态**
+   > **注意**：`npm version` 命令会通过生命周期钩子（package.json 中的 `preversion` 和 `version` 脚本）自动运行 lint、单元测试和构建。
+
+3. **验证 npm 登录状态**
    ```bash
    npm whoami
    ```
@@ -951,12 +935,8 @@ npm run test:integration:watch
    npm login
    ```
 
-6. **发布到 npm**
+4. **发布到 npm**
    ```bash
-   # 公开发布
-   npm publish --access public
-
-   # 公开发布
    npm publish --access public
    ```
 

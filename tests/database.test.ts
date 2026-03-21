@@ -16,6 +16,7 @@ const mockFetchall = vi.fn().mockResolvedValue([{ id: 1 }]);
 const mockClose = vi.fn().mockResolvedValue(undefined);
 const mockGetResultColumns = vi.fn().mockReturnValue(['id']);
 
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
 const mockConnect = vi.fn().mockImplementation(function (this: any) {
   this.execute = mockExecute;
   this.fetchone = mockFetchone;
@@ -562,7 +563,9 @@ describe('HoloDB', () => {
         const table2 = await db.openTable('table_b');
 
         expect(table1).not.toBe(table2);
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
         expect((table1 as any).tableName).toBe('table_a');
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
         expect((table2 as any).tableName).toBe('table_b');
       });
 
@@ -577,9 +580,13 @@ describe('HoloDB', () => {
 
         // Based on actual behavior: openTable creates new instances for different aliases
         // This tests the actual behavior of the cache
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
         expect((table1 as any).tableName).toBe('my_table');
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
         expect((table2 as any).tableName).toBe('my_table');
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
         expect((table1 as any).tableAlias).toBe('alias1');
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
         expect((table2 as any).tableAlias).toBe('alias2');
       });
     });

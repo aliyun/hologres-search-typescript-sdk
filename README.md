@@ -906,30 +906,12 @@ Before publishing, ensure you have:
 
 ### Release Checklist
 
-1. **Run all tests**
+1. **Run integration tests** (optional, requires database connection)
    ```bash
-   # Run unit tests
-   npm test
-
-   # Run integration tests (requires database connection)
    npm run test:integration
    ```
 
-2. **Check code quality**
-   ```bash
-   # Run linter
-   npm run lint
-
-   # Check code formatting
-   npm run format:check
-   ```
-
-3. **Build the project**
-   ```bash
-   npm run build
-   ```
-
-4. **Update version** (if needed)
+2. **Update version**
    ```bash
    # For patch releases (bug fixes)
    npm version patch
@@ -941,7 +923,9 @@ Before publishing, ensure you have:
    npm version major
    ```
 
-5. **Verify npm login**
+   > **Note**: The `npm version` command automatically runs lint, unit tests, and build via lifecycle hooks (`preversion` and `version` scripts in package.json).
+
+3. **Verify npm login**
    ```bash
    npm whoami
    ```
@@ -950,13 +934,11 @@ Before publishing, ensure you have:
    npm login
    ```
 
-6. **Publish to npm**
+4. **Publish to npm**
    ```bash
-   # For public packages
-   npm publish --access public
-
-   # For public packages
-   npm publish --access public
+   # Publish
+   npm publish --dry-run  # Test publish first
+   npm publish
    ```
 
    > **Note**: The `prepublishOnly` script in package.json automatically runs `npm run build` before publishing.

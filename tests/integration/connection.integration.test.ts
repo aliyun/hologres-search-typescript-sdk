@@ -5,6 +5,8 @@
  * and error handling with a real Hologres database.
  */
 
+/* eslint-disable @typescript-eslint/no-non-null-assertion */
+
 import { describe, it, expect, afterEach } from 'vitest';
 import { Client, connect, ConnectionError } from '../../src';
 import { getConnectionConfig, shouldSkipIntegrationTests } from './setup';
