@@ -10,27 +10,32 @@ import { ConnectionError } from '../src/exceptions';
 import type { ConnectionConfig } from '../src/types';
 
 // Mock HoloDB
-vi.mock('../src/backend/database', () => ({
-  HoloDB: vi.fn().mockImplementation(() => ({
-    connect: vi.fn().mockResolvedValue(undefined),
-    disconnect: vi.fn().mockResolvedValue(undefined),
-    execute: vi.fn().mockResolvedValue([{ id: 1 }]),
-    checkTableExist: vi.fn().mockResolvedValue(true),
-    openTable: vi.fn().mockResolvedValue({
-      insertOne: vi.fn().mockResolvedValue({}),
-      insertMulti: vi.fn().mockResolvedValue({}),
-      setVectorIndex: vi.fn().mockResolvedValue({}),
-      setVectorIndexes: vi.fn().mockResolvedValue({}),
-      deleteVectorIndexes: vi.fn().mockResolvedValue({}),
-    }),
-    dropTable: vi.fn().mockResolvedValue(undefined),
-    setGuc: vi.fn().mockResolvedValue(undefined),
-    setGucOn: vi.fn().mockResolvedValue(undefined),
-    setGucOff: vi.fn().mockResolvedValue(undefined),
-    showGuc: vi.fn().mockResolvedValue('256MB'),
-    buildQuery: vi.fn().mockReturnValue({}),
-  })),
-}));
+vi.mock('../src/backend/database', () => {
+  // Mock class that can be instantiated with 'new'
+  const HoloDB = function () {
+    return {
+      connect: vi.fn().mockResolvedValue(undefined),
+      disconnect: vi.fn().mockResolvedValue(undefined),
+      execute: vi.fn().mockResolvedValue([{ id: 1 }]),
+      checkTableExist: vi.fn().mockResolvedValue(true),
+      openTable: vi.fn().mockResolvedValue({
+        insertOne: vi.fn().mockResolvedValue({}),
+        insertMulti: vi.fn().mockResolvedValue({}),
+        setVectorIndex: vi.fn().mockResolvedValue({}),
+        setVectorIndexes: vi.fn().mockResolvedValue({}),
+        deleteVectorIndexes: vi.fn().mockResolvedValue({}),
+      }),
+      dropTable: vi.fn().mockResolvedValue(undefined),
+      setGuc: vi.fn().mockResolvedValue(undefined),
+      setGucOn: vi.fn().mockResolvedValue(undefined),
+      setGucOff: vi.fn().mockResolvedValue(undefined),
+      showGuc: vi.fn().mockResolvedValue('256MB'),
+      buildQuery: vi.fn().mockReturnValue({}),
+    };
+  };
+
+  return { HoloDB };
+});
 
 const sampleConnectionConfig: ConnectionConfig = {
   host: 'localhost',
@@ -273,7 +278,7 @@ describe('Client', () => {
         800,
         true,
         'fp16',
-        'ssd_io',
+        'block_memory_io',
         8192,
         32,
       );

@@ -8,18 +8,25 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { ConnectionError, QueryError } from '../src/exceptions';
 import type { ConnectionConfig } from '../src/types';
 
-// Mock pg module with factory functions
-const mockRelease = vi.fn();
-const mockClientQuery = vi.fn();
-const mockEnd = vi.fn();
-const mockPoolConnect = vi.fn();
-
-vi.mock('pg', () => ({
-  Pool: vi.fn().mockImplementation(() => ({
-    connect: mockPoolConnect,
-    end: mockEnd,
-  })),
+// Hoist mock functions so they can be used in vi.mock
+const { mockRelease, mockClientQuery, mockEnd, mockPoolConnect } = vi.hoisted(() => ({
+  mockRelease: vi.fn(),
+  mockClientQuery: vi.fn(),
+  mockEnd: vi.fn(),
+  mockPoolConnect: vi.fn(),
 }));
+
+vi.mock('pg', () => {
+  // Mock Pool class that can be instantiated with 'new'
+  const Pool = function () {
+    return {
+      connect: mockPoolConnect,
+      end: mockEnd,
+    };
+  };
+
+  return { Pool };
+});
 
 // Import after mock
 import { HoloConnect } from '../src/backend/connection';

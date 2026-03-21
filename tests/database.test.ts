@@ -9,43 +9,55 @@ import { HoloDB } from '../src/backend/database';
 import { ConnectionError, QueryError, TableError } from '../src/exceptions';
 import type { ConnectionConfig } from '../src/types';
 
-// Mock functions for connection
-const mockExecute = vi.fn().mockResolvedValue(undefined);
-const mockFetchone = vi.fn().mockResolvedValue({ exists: true });
-const mockFetchall = vi.fn().mockResolvedValue([{ id: 1 }]);
-const mockClose = vi.fn().mockResolvedValue(undefined);
-const mockGetResultColumns = vi.fn().mockReturnValue(['id']);
-
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-const mockConnect = vi.fn().mockImplementation(function (this: any) {
-  this.execute = mockExecute;
-  this.fetchone = mockFetchone;
-  this.fetchall = mockFetchall;
-  this.close = mockClose;
-  this.getResultColumns = mockGetResultColumns;
-  return Promise.resolve(this);
-});
+// Hoist mock functions so they can be used in vi.mock
+const { mockExecute, mockFetchone, mockFetchall, mockClose, mockGetResultColumns } = vi.hoisted(
+  () => ({
+    mockExecute: vi.fn().mockResolvedValue(undefined),
+    mockFetchone: vi.fn().mockResolvedValue({ exists: true }),
+    mockFetchall: vi.fn().mockResolvedValue([{ id: 1 }]),
+    mockClose: vi.fn().mockResolvedValue(undefined),
+    mockGetResultColumns: vi.fn().mockReturnValue(['id']),
+  }),
+);
 
 // Mock the connection module
-vi.mock('../src/backend/connection', () => ({
-  HoloConnect: vi.fn().mockImplementation(() => ({
-    connect: mockConnect,
-    execute: mockExecute,
-    fetchone: mockFetchone,
-    fetchall: mockFetchall,
-    close: mockClose,
-    getResultColumns: mockGetResultColumns,
-  })),
-}));
+vi.mock('../src/backend/connection', () => {
+  // Mock class that can be instantiated with 'new'
+  const HoloConnect = function () {
+    const instance = {
+      execute: mockExecute,
+      fetchone: mockFetchone,
+      fetchall: mockFetchall,
+      close: mockClose,
+      getResultColumns: mockGetResultColumns,
+      connect: vi.fn().mockResolvedValue(null as unknown),
+    };
+    // connect() returns the instance itself
+    instance.connect = vi.fn().mockResolvedValue(instance);
+    return instance;
+  };
+
+  return { HoloConnect };
+});
 
 // Mock the table module
-vi.mock('../src/backend/table', () => ({
-  HoloTable: vi.fn().mockImplementation((connection, tableName, tableAlias) => ({
-    tableName,
-    tableAlias,
-    connection,
-  })),
-}));
+vi.mock('../src/backend/table', () => {
+  // Mock class that can be instantiated with 'new'
+  const HoloTable = function (
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    connection: any,
+    tableName: string,
+    tableAlias?: string,
+  ) {
+    return {
+      tableName,
+      tableAlias,
+      connection,
+    };
+  };
+
+  return { HoloTable };
+});
 
 const sampleConnectionConfig: ConnectionConfig = {
   host: 'localhost',
