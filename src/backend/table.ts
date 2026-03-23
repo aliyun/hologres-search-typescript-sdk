@@ -471,7 +471,7 @@ export class HoloTable {
 
       sql += `VALUES ${rowsSql.join(', ')};`;
       await this._connection.execute(sql, allParams);
-    } else if (valuesExpression !== undefined) {
+    } else {
       if (valuesExpression instanceof QueryBuilder) {
         sql += valuesExpression.toString();
       } else {

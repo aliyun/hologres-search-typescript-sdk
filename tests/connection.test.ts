@@ -498,6 +498,26 @@ describe('HoloConnect', () => {
       expect(calls.filter((c) => c === 'COMMIT').length).toBe(0);
     });
 
+    it('should use transaction by default when autocommit is undefined', async () => {
+      const configWithoutAutocommit = {
+        host: 'localhost',
+        port: 5432,
+        database: 'test_db',
+        accessKeyId: 'test_user',
+        accessKeySecret: 'test_password',
+      };
+
+      const conn = new HoloConnect(configWithoutAutocommit);
+      await conn.connect();
+
+      mockClientQuery.mockResolvedValue({ rows: [], fields: [] });
+
+      await conn.execute('INSERT INTO test VALUES (1)');
+
+      expect(mockClientQuery).toHaveBeenCalledWith('BEGIN');
+      expect(mockClientQuery).toHaveBeenCalledWith('COMMIT');
+    });
+
     it('should override autocommit when useTransaction is explicitly set', async () => {
       const configWithAutocommit = { ...sampleConnectionConfig, autocommit: true };
 
@@ -511,6 +531,22 @@ describe('HoloConnect', () => {
 
       expect(mockClientQuery).toHaveBeenCalledWith('BEGIN');
       expect(mockClientQuery).toHaveBeenCalledWith('COMMIT');
+    });
+
+    it('should not rollback when query fails without transaction', async () => {
+      const configWithAutocommit = { ...sampleConnectionConfig, autocommit: true };
+
+      const conn = new HoloConnect(configWithAutocommit);
+      await conn.connect();
+
+      mockClientQuery
+        .mockResolvedValueOnce({ rows: [] }) // search_path
+        .mockRejectedValueOnce(new Error('Query failed'));
+
+      await expect(conn.execute('INVALID SQL')).rejects.toThrow(QueryError);
+
+      const calls = mockClientQuery.mock.calls.map((c) => c[0]);
+      expect(calls).not.toContain('ROLLBACK');
     });
   });
 
@@ -706,6 +742,16 @@ describe('HoloConnect', () => {
 
       await expect(conn.connect()).rejects.toThrow(ConnectionError);
       await expect(conn.connect()).rejects.toThrow('ECONNREFUSED');
+    });
+
+    it('should throw ConnectionError with non-Error rejection value', async () => {
+      mockPoolConnect.mockReset();
+      mockPoolConnect.mockRejectedValue('string rejection reason');
+
+      const conn = new HoloConnect(sampleConnectionConfig);
+
+      await expect(conn.connect()).rejects.toThrow(ConnectionError);
+      await expect(conn.connect()).rejects.toThrow('string rejection reason');
     });
 
     it('should handle pool end failure gracefully', async () => {

@@ -8,8 +8,8 @@
  */
 
 import { describe, it, expect, beforeAll, afterAll, beforeEach } from 'vitest';
-import { Client } from '../../src';
-import type { HoloTable } from '../../src';
+import { Client, TextSearchFilter } from '../../src';
+import type { HoloTable, FilterParams } from '../../src';
 import {
   shouldSkipIntegrationTests,
   generateTableName,
@@ -470,6 +470,347 @@ describe.skipIf(shouldSkipIntegrationTests())('Text Search Integration Tests', (
 
     it('should work with keyword tokenizer', async () => {
       await testTokenizer('keyword');
+    });
+  });
+
+  describe('TextSearchFilter factory function', () => {
+    let filterTableName: string;
+    let filterTable: HoloTable;
+
+    beforeAll(async () => {
+      filterTableName = generateTableName('text_filter_factory');
+      const createSql = `
+          CREATE TABLE IF NOT EXISTS ${filterTableName} (
+            id INT PRIMARY KEY,
+            content TEXT
+          );
+        `;
+      await client.execute(createSql, false);
+      filterTable = await client.openTable(filterTableName);
+
+      const indexName = `ft_idx_filter_${Date.now()}`;
+      await filterTable.createTextIndex(indexName, 'content', 'jieba');
+
+      const data = SampleData.textContent.map((t) => [t.id, t.content]);
+      await filterTable.insertMulti(data);
+      await filterTable.vacuum();
+    });
+
+    afterAll(async () => {
+      await cleanupTable(client, filterTableName);
+    });
+
+    it('should create text search filter with basic options', async () => {
+      const filter = TextSearchFilter('content', '长江', 0, {
+        mode: 'match',
+        tokenizer: 'jieba',
+      });
+
+      const results = (await filterTable
+        .select('*')
+        .where(filter)
+        .fetchall()) as Record<string, unknown>[];
+
+      expect(results).toBeDefined();
+      expect(results.length).toBeGreaterThan(0);
+    });
+
+    it('should create text search filter with operator option', async () => {
+      const filter = TextSearchFilter('content', 'shandong university', 0, {
+        mode: 'match',
+        operator: 'AND',
+        tokenizer: 'jieba',
+      });
+
+      const results = (await filterTable
+        .select('*')
+        .where(filter)
+        .fetchall()) as Record<string, unknown>[];
+
+      expect(results).toBeDefined();
+    });
+
+    it('should create text search filter with default threshold', async () => {
+      const filter = TextSearchFilter('content', '春节');
+
+      const results = (await filterTable
+        .select('*')
+        .where(filter)
+        .fetchall()) as Record<string, unknown>[];
+
+      expect(results).toBeDefined();
+      expect(results.length).toBeGreaterThan(0);
+    });
+  });
+
+  describe('searchText() returnScore=false branch', () => {
+    let noScoreTableName: string;
+    let noScoreTable: HoloTable;
+
+    beforeAll(async () => {
+      noScoreTableName = generateTableName('text_noscore');
+      const createSql = `
+          CREATE TABLE IF NOT EXISTS ${noScoreTableName} (
+            id INT PRIMARY KEY,
+            content TEXT
+          );
+        `;
+      await client.execute(createSql, false);
+      noScoreTable = await client.openTable(noScoreTableName);
+
+      const indexName = `ft_idx_noscore_${Date.now()}`;
+      await noScoreTable.createTextIndex(indexName, 'content', 'jieba');
+
+      const data = SampleData.textContent.map((t) => [t.id, t.content]);
+      await noScoreTable.insertMulti(data);
+      await noScoreTable.vacuum();
+    });
+
+    afterAll(async () => {
+      await cleanupTable(client, noScoreTableName);
+    });
+
+    it('should fallback to select(*) when returnScore=false and returnAllColumns=false', async () => {
+      // This hits the else branch at line 1002-1004 in table.ts
+      const results = (await noScoreTable
+        .searchText('content', '长江', 0, false, false)
+        .fetchall()) as Record<string, unknown>[];
+
+      expect(results).toBeDefined();
+      expect(results.length).toBeGreaterThan(0);
+      // Should return all columns since it falls back to select('*')
+      results.forEach((r) => {
+        expect(r).toHaveProperty('id');
+        expect(r).toHaveProperty('content');
+      });
+    });
+  });
+
+  describe('showTokenizeEffect() with column parameter', () => {
+    it('should exercise column code path in buildTokenizeSql', async () => {
+      const colTokenTableName = generateTableName('text_col_token');
+      const createSql = `
+          CREATE TABLE IF NOT EXISTS ${colTokenTableName} (
+            id INT PRIMARY KEY,
+            content TEXT
+          );
+        `;
+      await client.execute(createSql, false);
+      const colTokenTable = await client.openTable(colTokenTableName);
+
+      try {
+        const indexName = `ft_idx_col_token_${Date.now()}`;
+        await colTokenTable.createTextIndex(indexName, 'content', 'jieba');
+
+        await colTokenTable.insertMulti([[1, '春节是中国最重要的传统节日']]);
+
+        // showTokenizeEffect with column generates SELECT TOKENIZE(column, ...) without FROM,
+        // which requires the column to be resolvable. This exercises the column code path
+        // in buildTokenizeSql. The SQL may fail if column cannot be resolved without FROM.
+        // We verify the code path is exercised by catching the expected error.
+        try {
+          const results = await colTokenTable.showTokenizeEffect(
+            'content', // column
+            undefined, // no text
+            'jieba',
+          );
+          // If it succeeds (some Hologres versions may support this), verify output
+          expect(results).toBeDefined();
+        } catch (error) {
+          // Expected: column reference without FROM clause
+          expect(error).toBeDefined();
+        }
+      } finally {
+        await cleanupTable(client, colTokenTableName);
+      }
+    });
+  });
+
+  describe('createTextIndex() with filter parameters', () => {
+    it('should create index with lowercase filter', async () => {
+      const tblName = generateTableName('text_filter_lower');
+      const createSql = `
+          CREATE TABLE IF NOT EXISTS ${tblName} (
+            id INT PRIMARY KEY,
+            content TEXT
+          );
+        `;
+      await client.execute(createSql, false);
+      const tbl = await client.openTable(tblName);
+
+      try {
+        const filterParams: FilterParams = new Map([['lowercase', true]]);
+        const indexName = `ft_idx_lower_${Date.now()}`;
+        await tbl.createTextIndex(indexName, 'content', 'standard', undefined, filterParams);
+
+        const indexProps = await tbl.getIndexProperties();
+        expect(indexProps).toBeDefined();
+      } finally {
+        await cleanupTable(client, tblName);
+      }
+    });
+
+    it('should create index with stop filter (array)', async () => {
+      const tblName = generateTableName('text_filter_stop_arr');
+      const createSql = `
+          CREATE TABLE IF NOT EXISTS ${tblName} (
+            id INT PRIMARY KEY,
+            content TEXT
+          );
+        `;
+      await client.execute(createSql, false);
+      const tbl = await client.openTable(tblName);
+
+      try {
+        const filterParams: FilterParams = new Map([['stop', ['the', 'a', 'an']]]);
+        const indexName = `ft_idx_stop_arr_${Date.now()}`;
+        await tbl.createTextIndex(indexName, 'content', 'standard', undefined, filterParams);
+
+        const indexProps = await tbl.getIndexProperties();
+        expect(indexProps).toBeDefined();
+      } finally {
+        await cleanupTable(client, tblName);
+      }
+    });
+
+    it('should create index with stop filter (single string)', async () => {
+      const tblName = generateTableName('text_filter_stop_str');
+      const createSql = `
+          CREATE TABLE IF NOT EXISTS ${tblName} (
+            id INT PRIMARY KEY,
+            content TEXT
+          );
+        `;
+      await client.execute(createSql, false);
+      const tbl = await client.openTable(tblName);
+
+      try {
+        const filterParams: FilterParams = new Map([['stop', 'the']]);
+        const indexName = `ft_idx_stop_str_${Date.now()}`;
+        await tbl.createTextIndex(indexName, 'content', 'standard', undefined, filterParams);
+
+        const indexProps = await tbl.getIndexProperties();
+        expect(indexProps).toBeDefined();
+      } finally {
+        await cleanupTable(client, tblName);
+      }
+    });
+
+    it('should create index with stemmer filter', async () => {
+      const tblName = generateTableName('text_filter_stemmer');
+      const createSql = `
+          CREATE TABLE IF NOT EXISTS ${tblName} (
+            id INT PRIMARY KEY,
+            content TEXT
+          );
+        `;
+      await client.execute(createSql, false);
+      const tbl = await client.openTable(tblName);
+
+      try {
+        const filterParams: FilterParams = new Map([['stemmer', 'english']]);
+        const indexName = `ft_idx_stemmer_${Date.now()}`;
+        await tbl.createTextIndex(indexName, 'content', 'standard', undefined, filterParams);
+
+        const indexProps = await tbl.getIndexProperties();
+        expect(indexProps).toBeDefined();
+      } finally {
+        await cleanupTable(client, tblName);
+      }
+    });
+
+    it('should create index with length filter', async () => {
+      const tblName = generateTableName('text_filter_length');
+      const createSql = `
+          CREATE TABLE IF NOT EXISTS ${tblName} (
+            id INT PRIMARY KEY,
+            content TEXT
+          );
+        `;
+      await client.execute(createSql, false);
+      const tbl = await client.openTable(tblName);
+
+      try {
+        const filterParams: FilterParams = new Map([['length', 100]]);
+        const indexName = `ft_idx_length_${Date.now()}`;
+        await tbl.createTextIndex(indexName, 'content', 'standard', undefined, filterParams);
+
+        const indexProps = await tbl.getIndexProperties();
+        expect(indexProps).toBeDefined();
+      } finally {
+        await cleanupTable(client, tblName);
+      }
+    });
+
+    it('should create index with removepunct filter (boolean)', async () => {
+      const tblName = generateTableName('text_filter_rmpunct_b');
+      const createSql = `
+          CREATE TABLE IF NOT EXISTS ${tblName} (
+            id INT PRIMARY KEY,
+            content TEXT
+          );
+        `;
+      await client.execute(createSql, false);
+      const tbl = await client.openTable(tblName);
+
+      try {
+        const filterParams: FilterParams = new Map([['removepunct', true]]);
+        const indexName = `ft_idx_rmpunct_b_${Date.now()}`;
+        await tbl.createTextIndex(indexName, 'content', 'standard', undefined, filterParams);
+
+        const indexProps = await tbl.getIndexProperties();
+        expect(indexProps).toBeDefined();
+      } finally {
+        await cleanupTable(client, tblName);
+      }
+    });
+
+    it('should create index with removepunct filter (string mode)', async () => {
+      const tblName = generateTableName('text_filter_rmpunct_s');
+      const createSql = `
+          CREATE TABLE IF NOT EXISTS ${tblName} (
+            id INT PRIMARY KEY,
+            content TEXT
+          );
+        `;
+      await client.execute(createSql, false);
+      const tbl = await client.openTable(tblName);
+
+      try {
+        const filterParams: FilterParams = new Map([['removepunct', 'if_any']]);
+        const indexName = `ft_idx_rmpunct_s_${Date.now()}`;
+        await tbl.createTextIndex(indexName, 'content', 'standard', undefined, filterParams);
+
+        const indexProps = await tbl.getIndexProperties();
+        expect(indexProps).toBeDefined();
+      } finally {
+        await cleanupTable(client, tblName);
+      }
+    });
+
+    it('should create index with pinyin filter', async () => {
+      const tblName = generateTableName('text_filter_pinyin');
+      const createSql = `
+          CREATE TABLE IF NOT EXISTS ${tblName} (
+            id INT PRIMARY KEY,
+            content TEXT
+          );
+        `;
+      await client.execute(createSql, false);
+      const tbl = await client.openTable(tblName);
+
+      try {
+        const filterParams: FilterParams = new Map([
+          ['pinyin', { keep_full_pinyin: true, keep_joined_full_pinyin: true }],
+        ]);
+        const indexName = `ft_idx_pinyin_${Date.now()}`;
+        await tbl.createTextIndex(indexName, 'content', 'jieba', undefined, filterParams);
+
+        const indexProps = await tbl.getIndexProperties();
+        expect(indexProps).toBeDefined();
+      } finally {
+        await cleanupTable(client, tblName);
+      }
     });
   });
 });

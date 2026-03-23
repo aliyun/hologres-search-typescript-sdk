@@ -9,12 +9,17 @@ import { Client, connect } from '../src/client';
 import { ConnectionError } from '../src/exceptions';
 import type { ConnectionConfig } from '../src/types';
 
+// Hoist mock functions for control
+const { mockHoloDBConnect } = vi.hoisted(() => ({
+  mockHoloDBConnect: vi.fn().mockResolvedValue(undefined),
+}));
+
 // Mock HoloDB
 vi.mock('../src/backend/database', () => {
   // Mock class that can be instantiated with 'new'
   const HoloDB = function () {
     return {
-      connect: vi.fn().mockResolvedValue(undefined),
+      connect: mockHoloDBConnect,
       disconnect: vi.fn().mockResolvedValue(undefined),
       execute: vi.fn().mockResolvedValue([{ id: 1 }]),
       checkTableExist: vi.fn().mockResolvedValue(true),
@@ -69,6 +74,22 @@ describe('Client', () => {
       const result = await client.connect();
 
       expect(result).toBe(client);
+    });
+
+    it('should throw ConnectionError when HoloDB.connect() fails', async () => {
+      mockHoloDBConnect.mockRejectedValueOnce(new Error('Connection refused'));
+
+      const client = new Client(sampleConnectionConfig);
+
+      await expect(client.connect()).rejects.toThrow(ConnectionError);
+    });
+
+    it('should include original error message in ConnectionError', async () => {
+      mockHoloDBConnect.mockRejectedValueOnce(new Error('ECONNREFUSED'));
+
+      const client = new Client(sampleConnectionConfig);
+
+      await expect(client.connect()).rejects.toThrow('Failed to connect to database');
     });
   });
 

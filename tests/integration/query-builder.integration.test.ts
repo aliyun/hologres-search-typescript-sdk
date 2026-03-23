@@ -6,7 +6,7 @@
  */
 
 import { describe, it, expect, beforeAll, afterAll, beforeEach } from 'vitest';
-import { Client, Filter, FilterExpression } from '../../src';
+import { Client, Filter, FilterExpression, AndFilter, OrFilter, NotFilter } from '../../src';
 import type { HoloTable } from '../../src';
 import {
   shouldSkipIntegrationTests,
@@ -396,6 +396,56 @@ describe.skipIf(shouldSkipIntegrationTests())('QueryBuilder Integration Tests', 
       for (let i = 1; i < results.length; i++) {
         expect(Number(results[i - 1].salary)).toBeGreaterThanOrEqual(Number(results[i].salary));
       }
+    });
+  });
+
+  describe('AndFilter/OrFilter/NotFilter factory functions', () => {
+    it('should use AndFilter with mixed string and FilterExpression args', async () => {
+      const combined = AndFilter('age > 25', new FilterExpression("city = 'Boston'"));
+
+      const results = (await table.select('*').where(combined).fetchall()) as Record<
+        string,
+        unknown
+      >[];
+
+      expect(results).toHaveLength(1);
+      expect(results[0].name).toBe('Eve');
+    });
+
+    it('should use OrFilter with mixed string and FilterExpression args', async () => {
+      const combined = OrFilter("name = 'Alice'", new FilterExpression("name = 'Charlie'"));
+
+      const results = (await table.select('*').where(combined).fetchall()) as Record<
+        string,
+        unknown
+      >[];
+
+      expect(results).toHaveLength(2);
+      results.forEach((r) => {
+        expect(['Alice', 'Charlie']).toContain(r.name);
+      });
+    });
+
+    it('should use NotFilter with string and FilterExpression', async () => {
+      // NotFilter with string
+      const notStr = NotFilter('age > 30');
+      const results1 = (await table.select('*').where(notStr).fetchall()) as Record<
+        string,
+        unknown
+      >[];
+      results1.forEach((r) => {
+        expect(r.age).toBeLessThanOrEqual(30);
+      });
+
+      // NotFilter with FilterExpression
+      const notExpr = NotFilter(new FilterExpression("city = 'Chicago'"));
+      const results2 = (await table.select('*').where(notExpr).fetchall()) as Record<
+        string,
+        unknown
+      >[];
+      results2.forEach((r) => {
+        expect(r.city).not.toBe('Chicago');
+      });
     });
   });
 });

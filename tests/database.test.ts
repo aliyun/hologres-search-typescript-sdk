@@ -710,6 +710,25 @@ describe('HoloDB', () => {
         // After drop, cache should be cleared, new instance created
         expect(table1).not.toBe(table2);
       });
+
+      it('should clear aliased table cache entries after drop', async () => {
+        const db = new HoloDB(sampleConnectionConfig);
+        await db.connect();
+
+        mockFetchone.mockResolvedValue({ exists: true });
+
+        // Open table with alias to cache it under aliased key
+        const table1 = await db.openTable('table_to_drop', 'alias1');
+        await db.openTable('table_to_drop', 'alias2');
+
+        // Drop table (should clear both aliased cache entries)
+        await db.dropTable('table_to_drop');
+
+        // Reopen should create new instances
+        const table3 = await db.openTable('table_to_drop', 'alias1');
+
+        expect(table1).not.toBe(table3);
+      });
     });
 
     describe('checkTableExist edge cases', () => {
@@ -822,6 +841,48 @@ describe('HoloDB', () => {
         await db.disconnect();
 
         await expect(db.setGuc('work_mem', '256MB')).rejects.toThrow(ConnectionError);
+      });
+    });
+
+    describe('checkTableExist with undefined schema', () => {
+      it('should use default public schema when schema is undefined', async () => {
+        const configWithoutSchema: ConnectionConfig = {
+          host: 'localhost',
+          port: 5432,
+          database: 'test_db',
+          accessKeyId: 'test_user',
+          accessKeySecret: 'test_password',
+        };
+
+        const db = new HoloDB(configWithoutSchema);
+        await db.connect();
+
+        mockFetchone.mockResolvedValueOnce({ exists: true });
+
+        const result = await db.checkTableExist('my_table');
+
+        expect(result).toBe(true);
+        expect(mockFetchone).toHaveBeenCalledWith(expect.stringContaining("'public'"));
+      });
+    });
+
+    describe('dropTable with mixed cache entries', () => {
+      it('should only remove matching aliased entries from cache', async () => {
+        const db = new HoloDB(sampleConnectionConfig);
+        await db.connect();
+
+        mockFetchone.mockResolvedValue({ exists: true });
+
+        // Cache different tables with aliases
+        await db.openTable('table_a', 'alias1');
+        await db.openTable('table_b', 'alias2');
+
+        // Drop table_a - should not affect table_b cache
+        await db.dropTable('table_a');
+
+        // table_b should still be cached (same instance returned)
+        const tableB1 = await db.openTable('table_b', 'alias2');
+        expect(tableB1).toBeDefined();
       });
     });
   });

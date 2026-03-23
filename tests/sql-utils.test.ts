@@ -145,6 +145,15 @@ describe('buildAnalyzerParamsSql', () => {
     expect(result).toContain('"removepunct"');
   });
 
+  it('should skip removepunct filter when value is false', () => {
+    const filterParams: FilterParams = new Map([['removepunct', false]]);
+    const result = buildAnalyzerParamsSql('standard', {}, filterParams);
+
+    // When removepunct is false, it should not add the filter entry
+    expect(result).not.toBeNull();
+    expect(result).toContain('"tokenizer"');
+  });
+
   it('should build analyzer params with removepunct filter as string', () => {
     const filterParams: FilterParams = new Map([['removepunct', 'all']]);
     const result = buildAnalyzerParamsSql('standard', {}, filterParams);
@@ -229,6 +238,19 @@ describe('buildAnalyzerParamsSql', () => {
     expect(() => {
       buildAnalyzerParamsSql('pinyin', {}, filterParams);
     }).toThrow(SqlError);
+  });
+
+  it('should throw SqlError for unknown filter parameter key', () => {
+    const filterParams: FilterParams = new Map([
+      ['unknown_filter' as unknown as 'lowercase', true],
+    ]);
+
+    expect(() => {
+      buildAnalyzerParamsSql('standard', {}, filterParams);
+    }).toThrow(SqlError);
+    expect(() => {
+      buildAnalyzerParamsSql('standard', {}, filterParams);
+    }).toThrow('Invalid filter parameter');
   });
 });
 
@@ -408,5 +430,16 @@ describe('buildTextSearchSql', () => {
     expect(result).toContain('TEXT_SEARCH');
     expect(result).toContain('slop=2');
     expect(result).not.toContain('boost=undefined');
+  });
+
+  it('should not include options when all option values are undefined/null', () => {
+    const result = buildTextSearchSql({
+      column: 'content',
+      expression: 'search term',
+      searchOptions: { slop: undefined, boost: undefined },
+    });
+
+    expect(result).toContain('TEXT_SEARCH');
+    expect(result).not.toContain('options');
   });
 });

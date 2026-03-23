@@ -337,12 +337,54 @@ describe('QueryBuilder', () => {
       expect(sql).toContain('TOKENIZE');
       expect(sql).toContain("'jieba'");
     });
+
+    it('should handle selectTokenize without outputName', () => {
+      const qb = new QueryBuilder(mockConnection, 'test_table');
+      qb.selectTokenize('content');
+
+      const sql = qb.toString();
+
+      expect(sql).toContain('TOKENIZE');
+      // Without outputName, no AS alias should appear
+      expect(sql).not.toContain(' AS ');
+    });
   });
 
   describe('selectTextSearch()', () => {
     it('should add text search to select', () => {
       const qb = new QueryBuilder(mockConnection, 'test_table');
       qb.selectTextSearch('content', 'search query', 'score');
+
+      const sql = qb.toString();
+
+      expect(sql).toContain('TEXT_SEARCH');
+      expect(sql).toContain('"score"');
+    });
+
+    it('should add text search without output name', () => {
+      const qb = new QueryBuilder(mockConnection, 'test_table');
+      qb.selectTextSearch('content', 'search query');
+
+      const sql = qb.toString();
+
+      expect(sql).toContain('TEXT_SEARCH');
+      // Without outputName, no alias should be applied
+      expect(sql).not.toContain(' AS ');
+    });
+
+    it('should add text search with all options', () => {
+      const qb = new QueryBuilder(mockConnection, 'test_table');
+      qb.selectTextSearch(
+        'content',
+        'search query',
+        'score',
+        'phrase',
+        'AND',
+        'jieba',
+        { mode: 'search' },
+        new Map([['lowercase', true]]),
+        { highlight: 'true' },
+      );
 
       const sql = qb.toString();
 
@@ -402,6 +444,17 @@ describe('QueryBuilder', () => {
 
       expect(sql).toContain('OR');
       expect(sql).toContain('TEXT_SEARCH');
+    });
+
+    it('should use default threshold of 0 when minThreshold is not provided', () => {
+      const qb = new QueryBuilder(mockConnection, 'test_table');
+      qb.select('*').where('id > 10').orWhereTextSearch('content', 'search query');
+
+      const sql = qb.toString();
+
+      expect(sql).toContain('OR');
+      expect(sql).toContain('TEXT_SEARCH');
+      expect(sql).toContain('> 0');
     });
   });
 

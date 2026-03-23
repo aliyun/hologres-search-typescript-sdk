@@ -1143,5 +1143,431 @@ describe('HoloTable', () => {
         expect(result).toBe(table);
       });
     });
+
+    describe('getColumnNames cached result', () => {
+      it('should return cached columns on second call', async () => {
+        vi.mocked(mockConnection.fetchall).mockResolvedValue([
+          { column_name: 'id' },
+          { column_name: 'name' },
+        ]);
+
+        const table = new HoloTable(mockConnection, 'test_table');
+
+        // First call - fetches from database
+        const columns1 = await table.getColumnNames();
+        expect(columns1).toEqual(['id', 'name']);
+        expect(mockConnection.fetchall).toHaveBeenCalledTimes(1);
+
+        // Second call - should return cached
+        const columns2 = await table.getColumnNames();
+        expect(columns2).toEqual(['id', 'name']);
+        // Should NOT have called fetchall again
+        expect(mockConnection.fetchall).toHaveBeenCalledTimes(1);
+      });
+    });
+
+    describe('upsertOne with all columns fallback', () => {
+      it('should use all columns when no columnNames/updateColumns/updateAction provided', async () => {
+        vi.mocked(mockConnection.fetchall).mockResolvedValue([
+          { column_name: 'id' },
+          { column_name: 'name' },
+          { column_name: 'email' },
+        ]);
+
+        const table = new HoloTable(mockConnection, 'test_table');
+
+        // update=true, no columnNames, no updateColumns, no updateAction
+        await table.upsertOne('id', [1, 'test', 'test@test.com'], undefined, true);
+
+        expect(mockConnection.execute).toHaveBeenCalledWith(
+          expect.stringContaining('DO UPDATE SET'),
+          [1, 'test', 'test@test.com'],
+        );
+        expect(mockConnection.execute).toHaveBeenCalledWith(
+          expect.stringContaining('"id" = EXCLUDED."id"'),
+          expect.anything(),
+        );
+        expect(mockConnection.execute).toHaveBeenCalledWith(
+          expect.stringContaining('"name" = EXCLUDED."name"'),
+          expect.anything(),
+        );
+      });
+    });
+
+    describe('upsertMulti with specific updateColumns', () => {
+      it('should use specific updateColumns for update', async () => {
+        const table = new HoloTable(mockConnection, 'test_table');
+
+        await table.upsertMulti(
+          'id',
+          [[1, 'test1'], [2, 'test2']],
+          ['id', 'name'],
+          true,
+          ['name'],
+        );
+
+        expect(mockConnection.execute).toHaveBeenCalledWith(
+          expect.stringContaining('"name" = EXCLUDED."name"'),
+          [1, 'test1', 2, 'test2'],
+        );
+      });
+    });
+
+    describe('upsertMulti with all columns fallback', () => {
+      it('should use all columns when no columnNames/updateColumns/updateAction provided', async () => {
+        vi.mocked(mockConnection.fetchall).mockResolvedValue([
+          { column_name: 'id' },
+          { column_name: 'name' },
+        ]);
+
+        const table = new HoloTable(mockConnection, 'test_table');
+
+        // update=true, no columnNames, no updateColumns, no updateAction
+        await table.upsertMulti('id', [[1, 'test']], undefined, true);
+
+        expect(mockConnection.execute).toHaveBeenCalledWith(
+          expect.stringContaining('DO UPDATE SET'),
+          [1, 'test'],
+        );
+        expect(mockConnection.execute).toHaveBeenCalledWith(
+          expect.stringContaining('"id" = EXCLUDED."id"'),
+          expect.anything(),
+        );
+      });
+    });
+
+    describe('upsertMulti with updateCondition', () => {
+      it('should add WHERE condition for upsertMulti', async () => {
+        const table = new HoloTable(mockConnection, 'test_table');
+
+        await table.upsertMulti(
+          'id',
+          [[1, 'test']],
+          ['id', 'name'],
+          true,
+          ['name'],
+          undefined,
+          'updated_at < NOW()',
+        );
+
+        expect(mockConnection.execute).toHaveBeenCalledWith(
+          expect.stringContaining('WHERE updated_at < NOW()'),
+          [1, 'test'],
+        );
+      });
+    });
+
+    describe('overwrite with QueryBuilder expression', () => {
+      it('should overwrite using QueryBuilder as valuesExpression', async () => {
+        const table = new HoloTable(mockConnection, 'test_table');
+        const sourceQb = new QueryBuilder(mockConnection, 'source_table');
+        sourceQb.select('*');
+
+        await table.overwrite(undefined, sourceQb);
+
+        expect(mockConnection.execute).toHaveBeenCalledWith(
+          expect.stringContaining('INSERT OVERWRITE "test_table"'),
+        );
+        expect(mockConnection.execute).toHaveBeenCalledWith(
+          expect.stringContaining('SELECT * FROM "source_table"'),
+        );
+      });
+    });
+
+    describe('update with FilterExpression condition', () => {
+      it('should handle FilterExpression as condition', async () => {
+        const { Filter } = await import('../src/backend/filter');
+
+        const table = new HoloTable(mockConnection, 'test_table');
+        const filter = Filter('id = 1');
+
+        await table.update(['name'], ['new_name'], undefined, undefined, undefined, filter);
+
+        expect(mockConnection.execute).toHaveBeenCalledWith(
+          expect.stringContaining('WHERE id = 1'),
+          ['new_name'],
+        );
+      });
+    });
+
+    describe('loadColumnDistanceMethod error handling', () => {
+      it('should return null when column info access fails', async () => {
+        // Return valid JSON but without the expected column
+        vi.mocked(mockConnection.fetchone).mockResolvedValue({
+          property_value: '{"other_column": {"distance_method": "Cosine"}}',
+        });
+
+        const table = new HoloTable(mockConnection, 'test_table');
+        const method = await table.loadColumnDistanceMethod('non_existent');
+
+        expect(method).toBeNull();
+      });
+    });
+
+    describe('setTextIndex with analyzerParams', () => {
+      it('should include analyzer_params when tokenizerParams provided', async () => {
+        const table = new HoloTable(mockConnection, 'test_table');
+
+        await table.setTextIndex('idx_content', 'jieba', { mode: 'search' });
+
+        expect(mockConnection.execute).toHaveBeenCalledWith(
+          expect.stringContaining('analyzer_params'),
+        );
+      });
+
+      it('should include analyzer_params when filterParams provided', async () => {
+        const table = new HoloTable(mockConnection, 'test_table');
+
+        const filterParams = new Map([['lowercase', true]]) as import('../src/backend/utils/sql-utils').FilterParams;
+        await table.setTextIndex('idx_content', 'jieba', undefined, filterParams);
+
+        expect(mockConnection.execute).toHaveBeenCalledWith(
+          expect.stringContaining('analyzer_params'),
+        );
+      });
+    });
+
+    describe('schema undefined branches', () => {
+      it('should use default public schema in getColumnNames when schema undefined', async () => {
+        const connWithoutSchema = {
+          ...mockConnection,
+          getConfig: vi.fn().mockReturnValue({ database: 'test_db' }),
+        } as unknown as HoloConnect;
+
+        vi.mocked(connWithoutSchema.fetchall).mockResolvedValue([{ column_name: 'id' }]);
+
+        const table = new HoloTable(connWithoutSchema, 'test_table');
+        const columns = await table.getColumnNames();
+
+        expect(columns).toEqual(['id']);
+        expect(connWithoutSchema.fetchall).toHaveBeenCalledWith(
+          expect.stringContaining("'public'"),
+        );
+      });
+
+      it('should use default public schema in getPrimaryKeys when schema undefined', async () => {
+        const connWithoutSchema = {
+          ...mockConnection,
+          getConfig: vi.fn().mockReturnValue({ database: 'test_db' }),
+        } as unknown as HoloConnect;
+
+        vi.mocked(connWithoutSchema.fetchall).mockResolvedValue([{ column_name: 'id' }]);
+
+        const table = new HoloTable(connWithoutSchema, 'test_table');
+        const pks = await table.getPrimaryKeys();
+
+        expect(pks).toEqual(['id']);
+        expect(connWithoutSchema.fetchall).toHaveBeenCalledWith(
+          expect.stringContaining("'public'"),
+        );
+      });
+
+      it('should use default public schema in getTableSchema when schema undefined', async () => {
+        const connWithoutSchema = {
+          ...mockConnection,
+          getConfig: vi.fn().mockReturnValue({ database: 'test_db' }),
+        } as unknown as HoloConnect;
+
+        vi.mocked(connWithoutSchema.fetchall).mockResolvedValue([]);
+
+        const table = new HoloTable(connWithoutSchema, 'test_table');
+        await table.getTableSchema();
+
+        expect(connWithoutSchema.fetchall).toHaveBeenCalledWith(
+          expect.stringContaining("'public'"),
+        );
+      });
+
+      it('should use default public schema in getVectorIndexInfo when schema undefined', async () => {
+        const connWithoutSchema = {
+          ...mockConnection,
+          getConfig: vi.fn().mockReturnValue({ database: 'test_db' }),
+        } as unknown as HoloConnect;
+
+        vi.mocked(connWithoutSchema.fetchone).mockResolvedValue(null);
+
+        const table = new HoloTable(connWithoutSchema, 'test_table');
+        const info = await table.getVectorIndexInfo();
+
+        expect(info).toBeNull();
+        expect(connWithoutSchema.fetchone).toHaveBeenCalledWith(
+          expect.stringContaining("'public'"),
+        );
+      });
+
+      it('should use default public schema in getIndexProperties when schema undefined', async () => {
+        const connWithoutSchema = {
+          ...mockConnection,
+          getConfig: vi.fn().mockReturnValue({ database: 'test_db' }),
+        } as unknown as HoloConnect;
+
+        vi.mocked(connWithoutSchema.fetchall).mockResolvedValue([]);
+
+        const table = new HoloTable(connWithoutSchema, 'test_table');
+        await table.getIndexProperties();
+
+        expect(connWithoutSchema.fetchall).toHaveBeenCalledWith(
+          expect.stringContaining("'public'"),
+        );
+      });
+    });
+
+    describe('upsertOne/Multi with pre-cached columns', () => {
+      it('should use pre-cached columns in upsertOne without fetching again', async () => {
+        vi.mocked(mockConnection.fetchall).mockResolvedValue([
+          { column_name: 'id' },
+          { column_name: 'name' },
+        ]);
+
+        const table = new HoloTable(mockConnection, 'test_table');
+
+        // Pre-cache columns
+        await table.getColumnNames();
+        vi.mocked(mockConnection.fetchall).mockClear();
+
+        // upsertOne with all columns fallback - should use cached columns
+        await table.upsertOne('id', [1, 'test'], undefined, true);
+
+        // fetchall should NOT be called again for getColumnNames
+        expect(mockConnection.fetchall).not.toHaveBeenCalled();
+        expect(mockConnection.execute).toHaveBeenCalledWith(
+          expect.stringContaining('"id" = EXCLUDED."id"'),
+          expect.anything(),
+        );
+      });
+
+      it('should use pre-cached columns in upsertMulti without fetching again', async () => {
+        vi.mocked(mockConnection.fetchall).mockResolvedValue([
+          { column_name: 'id' },
+          { column_name: 'name' },
+        ]);
+
+        const table = new HoloTable(mockConnection, 'test_table');
+
+        // Pre-cache columns
+        await table.getColumnNames();
+        vi.mocked(mockConnection.fetchall).mockClear();
+
+        // upsertMulti with all columns fallback - should use cached columns
+        await table.upsertMulti('id', [[1, 'test']], undefined, true);
+
+        // fetchall should NOT be called again for getColumnNames
+        expect(mockConnection.fetchall).not.toHaveBeenCalled();
+        expect(mockConnection.execute).toHaveBeenCalledWith(
+          expect.stringContaining('"id" = EXCLUDED."id"'),
+          expect.anything(),
+        );
+      });
+    });
+
+    describe('searchVector without outputName', () => {
+      it('should use raw distance SQL when outputName not provided (Cosine)', () => {
+        const table = new HoloTable(mockConnection, 'test_table');
+
+        const qb = table.searchVector([0.1, 0.2, 0.3], 'embedding', undefined, 'Cosine');
+        const sql = qb.toString();
+
+        expect(sql).toContain('approx_cosine_distance');
+        expect(sql).not.toContain(' AS ');
+      });
+
+      it('should use raw distance SQL when outputName not provided (Euclidean)', () => {
+        const table = new HoloTable(mockConnection, 'test_table');
+
+        const qb = table.searchVector([0.1, 0.2, 0.3], 'embedding', undefined, 'Euclidean');
+        const sql = qb.toString();
+
+        expect(sql).toContain('approx_euclidean_distance');
+        expect(sql).toContain('ASC');
+        expect(sql).not.toContain(' AS ');
+      });
+    });
+
+    describe('update without fromAlias', () => {
+      it('should handle FROM clause without alias', async () => {
+        const table = new HoloTable(mockConnection, 'test_table');
+
+        await table.update(['name'], ['new_name'], 't1', 'other_table', undefined, 't1.id = "other_table".id');
+
+        const call = vi.mocked(mockConnection.execute).mock.calls[0];
+        expect(call[0]).toContain('FROM "other_table"');
+        expect(call[0]).not.toContain('FROM "other_table" "');
+      });
+    });
+
+    describe('getIndexProperties with custom options', () => {
+      it('should return only selected fields when options are false', async () => {
+        vi.mocked(mockConnection.fetchall).mockResolvedValue([]);
+
+        const table = new HoloTable(mockConnection, 'test_table');
+        await table.getIndexProperties({
+          returnIndexId: false,
+          returnTableNamespace: false,
+          returnTableName: false,
+          returnIndexName: true,
+          returnPropertyKey: true,
+          returnPropertyValue: false,
+        });
+
+        const sqlCall = vi.mocked(mockConnection.fetchall).mock.calls[0][0];
+        expect(sqlCall).toContain('index_name');
+        expect(sqlCall).toContain('property_key');
+        expect(sqlCall).not.toContain('index_id');
+        expect(sqlCall).not.toContain('property_value');
+      });
+
+      it('should exclude index_name and property_key when set to false', async () => {
+        vi.mocked(mockConnection.fetchall).mockResolvedValue([]);
+
+        const table = new HoloTable(mockConnection, 'test_table');
+        await table.getIndexProperties({
+          returnIndexId: true,
+          returnTableNamespace: true,
+          returnTableName: true,
+          returnIndexName: false,
+          returnPropertyKey: false,
+          returnPropertyValue: true,
+        });
+
+        const sqlCall = vi.mocked(mockConnection.fetchall).mock.calls[0][0];
+        expect(sqlCall).toContain('index_id');
+        expect(sqlCall).toContain('property_value');
+        expect(sqlCall).not.toMatch(/\bindex_name\b/);
+        expect(sqlCall).not.toMatch(/\bproperty_key\b/);
+      });
+    });
+
+    describe('searchText returnAllColumns and returnScore false', () => {
+      it('should select * when returnScore is false and returnAllColumns is false', () => {
+        const table = new HoloTable(mockConnection, 'test_table');
+
+        const qb = table.searchText('content', 'query', 0, false, false);
+        const sql = qb.toString();
+
+        expect(sql).toContain('SELECT *');
+      });
+
+      it('should select * plus TEXT_SEARCH when returnAllColumns is true', () => {
+        const table = new HoloTable(mockConnection, 'test_table');
+
+        const qb = table.searchText('content', 'query', 0, true, true);
+        const sql = qb.toString();
+
+        expect(sql).toContain('SELECT *');
+      });
+    });
+
+    describe('getVectorIndexInfo with invalid JSON', () => {
+      it('should return null when property_value is invalid JSON', async () => {
+        vi.mocked(mockConnection.fetchone).mockResolvedValue({
+          property_value: 'not valid json',
+        });
+
+        const table = new HoloTable(mockConnection, 'test_table');
+        const info = await table.getVectorIndexInfo();
+
+        expect(info).toBeNull();
+      });
+    });
   });
 });

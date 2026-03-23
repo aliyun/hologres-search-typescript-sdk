@@ -357,4 +357,159 @@ describe.skipIf(shouldSkipIntegrationTests())('Vector Search Integration Tests',
       expect(indexInfo).toBeDefined();
     });
   });
+
+  describe('searchVector() with custom outputName', () => {
+    beforeEach(async () => {
+      await table.setVectorIndex('feature', 'Cosine', 'sq8_uniform');
+
+      const vectors = TestUtils.generateVectors(5, vectorDimension);
+      await table.insertMulti([
+        [1, vectors[0], 'Alice'],
+        [2, vectors[1], 'Bob'],
+        [3, vectors[2], 'Charlie'],
+        [4, vectors[3], 'David'],
+        [5, vectors[4], 'Eve'],
+      ]);
+      await table.vacuum();
+    });
+
+    it('should use custom outputName for distance column', async () => {
+      const queryVector = TestUtils.generateVector(vectorDimension, 0.1);
+
+      const results = (await table
+        .searchVector(queryVector, 'feature', 'my_distance', 'Cosine')
+        .limit(3)
+        .fetchall()) as Record<string, unknown>[];
+
+      expect(results).toBeDefined();
+      expect(results.length).toBeGreaterThan(0);
+      results.forEach((r) => {
+        expect(r).toHaveProperty('my_distance');
+      });
+    });
+
+    it('should use default function name when outputName is undefined', async () => {
+      const queryVector = TestUtils.generateVector(vectorDimension, 0.1);
+
+      // Pass undefined as outputName explicitly
+      const results = (await table
+        .searchVector(queryVector, 'feature', undefined, 'Cosine')
+        .limit(3)
+        .fetchall()) as Record<string, unknown>[];
+
+      expect(results).toBeDefined();
+      expect(results.length).toBeGreaterThan(0);
+    });
+  });
+
+  describe('searchVector() Euclidean sort order', () => {
+    it('should sort Euclidean distance in ascending order', async () => {
+      const eucTableName = generateTableName('vector_euc_sort');
+      const createSql = `
+          CREATE TABLE IF NOT EXISTS ${eucTableName} (
+            id BIGINT PRIMARY KEY,
+            feature FLOAT4[] CHECK (array_ndims(feature) = 1 AND array_length(feature, 1) = ${vectorDimension}),
+            name TEXT
+          );
+        `;
+      await client.execute(createSql, false);
+      const eucTable = await client.openTable(eucTableName);
+
+      try {
+        await eucTable.setVectorIndex('feature', 'Euclidean', 'sq8');
+
+        const vectors = TestUtils.generateVectors(5, vectorDimension);
+        await eucTable.insertMulti([
+          [1, vectors[0], 'A'],
+          [2, vectors[1], 'B'],
+          [3, vectors[2], 'C'],
+          [4, vectors[3], 'D'],
+          [5, vectors[4], 'E'],
+        ]);
+        await eucTable.vacuum();
+
+        const queryVector = TestUtils.generateVector(vectorDimension, 0.1);
+        const results = (await eucTable
+          .searchVector(queryVector, 'feature', 'euc_dist', 'Euclidean')
+          .limit(5)
+          .fetchall()) as Record<string, unknown>[];
+
+        expect(results).toBeDefined();
+        expect(results.length).toBeGreaterThan(0);
+        // Euclidean distances should be in ascending order (smaller = closer)
+        for (let i = 1; i < results.length; i++) {
+          expect(Number(results[i - 1].euc_dist)).toBeLessThanOrEqual(
+            Number(results[i].euc_dist),
+          );
+        }
+      } finally {
+        await cleanupTable(client, eucTableName);
+      }
+    });
+  });
+
+  describe('loadColumnDistanceMethod()', () => {
+    it('should load and cache distance method from vector index', async () => {
+      const loadTableName = generateTableName('vector_load_dm');
+      const createSql = `
+          CREATE TABLE IF NOT EXISTS ${loadTableName} (
+            id BIGINT PRIMARY KEY,
+            feature FLOAT4[] CHECK (array_ndims(feature) = 1 AND array_length(feature, 1) = ${vectorDimension}),
+            name TEXT
+          );
+        `;
+      await client.execute(createSql, false);
+      const loadTable = await client.openTable(loadTableName);
+
+      try {
+        await loadTable.setVectorIndex('feature', 'Cosine', 'sq8_uniform');
+
+        // Load distance method
+        const distMethod = await loadTable.loadColumnDistanceMethod('feature');
+        expect(distMethod).toBe('Cosine');
+
+        // Now searchVector should work without explicit distanceMethod
+        const vectors = TestUtils.generateVectors(3, vectorDimension);
+        await loadTable.insertMulti([
+          [1, vectors[0], 'A'],
+          [2, vectors[1], 'B'],
+          [3, vectors[2], 'C'],
+        ]);
+        await loadTable.vacuum();
+
+        const queryVector = TestUtils.generateVector(vectorDimension, 0.1);
+        // Use searchVector without explicit distanceMethod - relies on cached value
+        const results = (await loadTable
+          .searchVector(queryVector, 'feature', 'distance')
+          .limit(3)
+          .fetchall()) as Record<string, unknown>[];
+
+        expect(results).toBeDefined();
+        expect(results.length).toBeGreaterThan(0);
+      } finally {
+        await cleanupTable(client, loadTableName);
+      }
+    });
+
+    it('should return null when no vector index exists', async () => {
+      const noIdxTableName = generateTableName('vector_no_idx');
+      const createSql = `
+          CREATE TABLE IF NOT EXISTS ${noIdxTableName} (
+            id BIGINT PRIMARY KEY,
+            feature FLOAT4[] CHECK (array_ndims(feature) = 1 AND array_length(feature, 1) = ${vectorDimension}),
+            name TEXT
+          );
+        `;
+      await client.execute(createSql, false);
+      const noIdxTable = await client.openTable(noIdxTableName);
+
+      try {
+        const distMethod = await noIdxTable.loadColumnDistanceMethod('feature');
+        // When no index exists, should return null
+        expect(distMethod).toBeNull();
+      } finally {
+        await cleanupTable(client, noIdxTableName);
+      }
+    });
+  });
 });
